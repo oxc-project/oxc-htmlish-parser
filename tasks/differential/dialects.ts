@@ -65,6 +65,8 @@ const ANGULAR_TOKENS = [
   "{{ a }}", "{{ '}}' }}", "{{ a // b }}", "a@b.com",
   "@if (a) {", "@else if (b) {", "@else {", "@for (i of xs; track i) {", "@empty {",
   "@switch (a) {", "@case (1)", "@case (2) {", "@default {", "@defer (on idle) {", "@placeholder {",
+  "@defer (on viewport({rootMargin: '10px'}); prefetch when a && b) {", "@defer (hydrate on hover, timer(500ms);on interaction(t),) {",
+  "@defer (when x | async; prefetch on viewport(t), idle) {",
   "</ div>", "<!-- c --!>", "<!-->", "<style>a</ style >", "<svg:g>", "<svg:rect/>", "<svg><title><b>t</b></title></svg>",
   "<div\u00a0a=b\u00a0c>", "{{ a",
   "@let a = b;", "@let x = '}';",
@@ -239,7 +241,7 @@ function angularCompilerSig(source: string): Sig {
       // Our parameters are trimmed (`Block::parameters`).
       case "Block": {
         // Its template compiler drops a `@for` or `@if` whose parameters it reports: no reading to compare
-        const read = ["for", "if", "else if", "switch", "case"].includes(n.name);
+        const read = ["for", "if", "else if", "switch", "case", "defer"].includes(n.name);
         const reading = read ? ((readings ??= blockReadings(source)).get(n.startSourceSpan.start.offset) ?? UNKNOWN) : NO_READING;
         return ["b", n.name, n.parameters.map((p: any) => p.expression.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, "")), nodes(n.children), reading];
       }
@@ -263,7 +265,7 @@ function angularCompilerSig(source: string): Sig {
 const BOUND_NAME = /^(?:\*|i18n(?:-|$)|bind-|let-|ref-|#|on-|bindon-|@|\[\(.+\)\]$|\[.+\]$|\(.+\)$)/;
 /** What an oracle could not tell: it matches any reading of ours (`withUnknownAsOurs`). */
 export const UNKNOWN = "?";
-const NO_READING = [null, null, null, [], null, [null, null]];
+const NO_READING = [null, null, null, [], null, [null, null], []];
 
 /** `oracle` with each `UNKNOWN` in it replaced by what `ours` holds there. */
 export function withUnknownAsOurs(ours: unknown, oracle: unknown): unknown {
@@ -295,11 +297,25 @@ function blockReadings(source: string): Map<number, unknown> {
       const read = (e: any) => (e === null || e === undefined ? null : typeof e.source === "string" ? expressionReading(e.source.trim()) : UNKNOWN);
       if (n.constructor.name === "ForLoopBlock") {
         const lets = n.contextVariables.filter((v: any) => v.keySpan.start.offset !== v.keySpan.end.offset).map((v: any) => [slice(v.keySpan), slice(v.valueSpan)]);
-        set(n, [n.item.name, n.expression.source.trim(), n.trackBy.source.trim(), lets, null, [read(n.expression), read(n.trackBy)]]);
+        set(n, [n.item.name, n.expression.source.trim(), n.trackBy.source.trim(), lets, null, [read(n.expression), read(n.trackBy)], []]);
       } else if (n.constructor.name === "IfBlockBranch") {
-        set(n, [null, null, null, [], n.expressionAlias?.name ?? null, [read(n.expression), null]]);
+        set(n, [null, null, null, [], n.expressionAlias?.name ?? null, [read(n.expression), null], []]);
       } else if (n.constructor.name === "SwitchBlock" || n.constructor.name === "SwitchBlockCase") {
-        set(n, [null, null, null, [], null, [read(n.expression), null]]);
+        set(n, [null, null, null, [], null, [read(n.expression), null], []]);
+      } else if (n.constructor.name === "DeferredBlock") {
+        // `[prefix, name, reading]` in source order, `reading` a `when`'s expression's or `viewport`'s options';
+        // `hydrate never` is no trigger we split
+        const triggers: [number, unknown][] = [];
+        for (const [prefix, all] of [["", n.triggers], ["prefetch", n.prefetchTriggers], ["hydrate", n.hydrateTriggers]]) {
+          for (const [name, t] of Object.entries<any>(all)) {
+            if (name === "never") continue;
+            const at = (t.nameSpan ?? t.whenOrOnSourceSpan).start.offset;
+            const options = t.options ? expressionReading(source.slice(t.options.sourceSpan.start, t.options.sourceSpan.end)) : null;
+            triggers.push([at, [prefix, name, name === "when" ? read(t.value) : options]]);
+          }
+        }
+        triggers.sort((a, b) => a[0] - b[0]);
+        set(n, [null, null, null, [], null, [null, null], triggers.map(([, t]) => t)]);
       }
       for (const value of Object.values(n)) {
         if (Array.isArray(value)) walk(value.filter((x) => x?.sourceSpan !== undefined));

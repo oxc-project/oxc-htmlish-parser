@@ -59,5 +59,25 @@ Root sfc=false
     Text [385..386] " " (sp|sp)
   Text [387..388] "\n" (nl|nl)
   Block Defer name=[389..394] "defer" parameters=["[396..407] \"on viewport\"", "[409..425] \"prefetch on idle\""] open=[388..428] "@defer (on viewport; prefetch on idle) {" close=[429..430] "}"
+    % [396..398] "on" [399..407] "viewport"
+    % [409..417] "prefetch" [418..420] "on" [421..425] "idle"
     Text [428..429] "x" (-|-) content=[428..429] "x"
   Text [430..431] "\n" (nl|nl)
+  Block Defer name=[432..437] "defer" parameters=["[439..489] \"on viewport({trigger: t, rootMargin: '10px, 0px'})\"", "[491..512] \"prefetch  when a && b\"", "[513..544] \"hydrate on hover , timer(500ms)\""] open=[431..547] "@defer (on viewport({trigger: t, rootMargin: '10px, 0px'}); prefetch  when a && b;hydrate on hover , timer(500ms)) {" close=[548..549] "}"
+    % [439..441] "on" [442..450] "viewport"([451..488] "{trigger: t, rootMargin: '10px, 0px'}")
+    % options code="{trigger: t, rootMargin: '10px, 0px'}"
+    % [491..499] "prefetch" [501..505] "when" [506..512] "a && b"
+    % expression code="a && b"
+    % [513..520] "hydrate" [521..523] "on" [524..529] "hover", [532..537] "timer"([538..543] "500ms")
+    Text [547..548] "x" (-|-) content=[547..548] "x"
+  Text [549..550] "\n" (nl|nl)
+  Block Defer name=[551..556] "defer" parameters=["[558..582] \"on idle, interaction(t),\"", "[584..597] \"hydrate never\"", "[599..603] \"when\"", "[605..621] \"on idle viewport\"", "[623..640] \"on timer(500ms) x\""] open=[550..643] "@defer (on idle, interaction(t),; hydrate never; when; on idle viewport; on timer(500ms) x) {" close=[644..645] "}"
+    % [558..560] "on" [561..565] "idle", [567..578] "interaction"([579..580] "t")
+    Text [643..644] "x" (-|-) content=[643..644] "x"
+  Text [645..646] "\n" (nl|nl)
+  Block Defer name=[647..652] "defer" parameters=["[654..697] \"on viewport((a), [b, c], {d: 1}), immediate\"", "[699..713] \"when x | async\"", "[715..723] \"name foo\""] open=[646..726] "@defer (on viewport((a), [b, c], {d: 1}), immediate; when x | async; name foo) {" close=[727..728] "}"
+    % [654..656] "on" [657..665] "viewport"([666..669] "(a)", [671..677] "[b, c]", [679..685] "{d: 1}"), [688..697] "immediate"
+    % [699..703] "when" [704..713] "x | async"
+    % expression code="x" | async[]
+    Text [726..727] "x" (-|-) content=[726..727] "x"
+  Text [728..729] "\n" (nl|nl)

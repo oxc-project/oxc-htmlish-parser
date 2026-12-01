@@ -12,7 +12,8 @@
 //! - `["c", content]`: comment, without its delimiters; `["bc", content, opening]` a bogus one (`<!x>`, `<?x>`, `</ x>`)
 //! - `["b", name, parameters, children, reading]`: Angular block, `name` its kind's (as written when unknown),
 //!   `reading` its parameters' split
-//!   (`[item, expression, track, [[name, value], …], alias]`, each `null` when none)
+//!   (`[item, expression, track, [[name, value], …], alias]`, each `null` when none,
+//!   then the expressions' readings, and `@defer`'s triggers in source order, each `[prefix, name, reading]`)
 //! - `["l", name, value]`: Angular `@let`
 //! - `["icu", expression, type, cases]`, `["case", value, children]`: Angular ICU expression
 
@@ -134,6 +135,9 @@ fn block_reading(source: &str, block: &Block<'_>) -> Value {
     // Angular's readings of the expressions: the block's own (`@if`'s, `@for`'s `of`, `@switch`'s, `@case`'s), and `track`'s
     let (mut own, mut track_reading) = (None, None);
     let reading = |e: &Option<_>| e.as_deref().map(|e| self::expression(source, e));
+    // `@defer`'s triggers, in source order: `[prefix, name, reading]`, `reading` a `when`'s expression's or `viewport`'s options'
+    let mut triggers = vec![];
+    let prefix = |prefix: &Option<oxc_htmlish_parser::Span>| prefix.map_or("", |p| p.slice(source));
     for parameter in &block.parameters {
         match &parameter.kind {
             BlockParameterKind::Plain(e) => own = own.or_else(|| reading(e)),
@@ -149,9 +153,17 @@ fn block_reading(source: &str, block: &Block<'_>) -> Value {
                 variables.iter().map(|v| json!([v.name.slice(source), v.value.slice(source)])),
             ),
             BlockParameterKind::As { alias: a } => alias = Some(a.slice(source)),
+            BlockParameterKind::When { prefix: p, angular, .. } => {
+                triggers.push(json!([prefix(p), "when", reading(angular)]));
+            }
+            BlockParameterKind::On { prefix: p, triggers: on, .. } => {
+                triggers.extend(on.iter().map(|trigger| {
+                    json!([prefix(p), trigger.name.slice(source), reading(&trigger.options)])
+                }));
+            }
         }
     }
-    json!([item, expression, track, lets, alias, [own, track_reading]])
+    json!([item, expression, track, lets, alias, [own, track_reading], triggers])
 }
 
 /// `[code, [[name, [argument, …]], …], comment]`, each piece of code `[text, conditional]`

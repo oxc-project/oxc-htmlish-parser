@@ -62,6 +62,8 @@ Root sfc=false
     Text [311..320] "c a@b.com" (-|-) content=[311..320] "c a@b.com"
   Text [324..325] "\n" (nl|nl)
   Block Defer name=[326..331] "defer" parameters=["[333..344] \"on viewport\"", "[346..362] \"prefetch on idle\""] open=[325..365] "@defer (on viewport; prefetch on idle) {" close=[376..377] "}"
+    % [333..335] "on" [336..344] "viewport"
+    % [346..354] "prefetch" [355..357] "on" [358..362] "idle"
     Text [365..368] "\n  " (nl|nl)
     Element [369..372] "x-y" Html self_closing no_end_tag span_end=375
     Text [375..376] "\n" (nl|nl)
