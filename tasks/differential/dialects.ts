@@ -66,7 +66,7 @@ const ANGULAR_TOKENS = [
   "@if (a) {", "@else if (b) {", "@else {", "@for (i of xs; track i) {", "@empty {",
   "@switch (a) {", "@case (1)", "@case (2) {", "@default {", "@defer (on idle) {", "@placeholder {",
   "@defer (on viewport({rootMargin: '10px'}); prefetch when a && b) {", "@defer (hydrate on hover, timer(500ms);on interaction(t),) {",
-  "@defer (when x | async; prefetch on viewport(t), idle) {",
+  "@defer (when x | async; prefetch on viewport(t), idle) {", "@defer (on idle, viewport({rootMargin: '1px'}); hydrate on timer(1.5s)) {",
   "</ div>", "<!-- c --!>", "<!-->", "<style>a</ style >", "<svg:g>", "<svg:rect/>", "<svg><title><b>t</b></title></svg>",
   "<div\u00a0a=b\u00a0c>", "{{ a",
   "@let a = b;", "@let x = '}';",
@@ -303,15 +303,16 @@ function blockReadings(source: string): Map<number, unknown> {
       } else if (n.constructor.name === "SwitchBlock" || n.constructor.name === "SwitchBlockCase") {
         set(n, [null, null, null, [], null, [read(n.expression), null], []]);
       } else if (n.constructor.name === "DeferredBlock") {
-        // `[prefix, name, reading]` in source order, `reading` a `when`'s expression's or `viewport`'s options';
+        // `[prefix, name, reading, argument]` in source order, `reading` a `when`'s expression's or `viewport`'s options',
+        // `argument` a `timer`'s delay or a trigger's reference (one in `viewport`'s options is in their reading);
         // `hydrate never` is no trigger we split
         const triggers: [number, unknown][] = [];
         for (const [prefix, all] of [["", n.triggers], ["prefetch", n.prefetchTriggers], ["hydrate", n.hydrateTriggers]]) {
           for (const [name, t] of Object.entries<any>(all)) {
             if (name === "never") continue;
             const at = (t.nameSpan ?? t.whenOrOnSourceSpan).start.offset;
-            const options = t.options ? expressionReading(source.slice(t.options.sourceSpan.start, t.options.sourceSpan.end)) : null;
-            triggers.push([at, [prefix, name, name === "when" ? read(t.value) : options]]);
+            const argument = t.options ? UNKNOWN : (t.delay ?? t.reference ?? null);
+            triggers.push([at, [prefix, name, name === "when" ? read(t.value) : viewportOptions(source, t), argument]]);
           }
         }
         triggers.sort((a, b) => a[0] - b[0]);
@@ -325,6 +326,16 @@ function blockReadings(source: string): Map<number, unknown> {
   };
   walk(parsed.nodes);
   return readings;
+}
+
+/** The reading of a `viewport` trigger's options, `null` for none.
+ * Their span is off past the first trigger of an `on` (the trigger's start counts twice), not their length:
+ * they start at the `{` after the trigger's `(`. */
+function viewportOptions(source: string, t: any): unknown {
+  if (!t.options) return null;
+  const open = source.indexOf("(", t.nameSpan.end.offset) + 1;
+  const start = open + source.slice(open).search(/\S/);
+  return expressionReading(source.slice(start, start + t.options.sourceSpan.end - t.options.sourceSpan.start));
 }
 
 const expressionParser = new ExpressionParser(new Lexer());

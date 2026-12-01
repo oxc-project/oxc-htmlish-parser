@@ -13,7 +13,7 @@
 //! - `["b", name, parameters, children, reading]`: Angular block, `name` its kind's (as written when unknown),
 //!   `reading` its parameters' split
 //!   (`[item, expression, track, [[name, value], …], alias]`, each `null` when none,
-//!   then the expressions' readings, and `@defer`'s triggers in source order, each `[prefix, name, reading]`)
+//!   then the expressions' readings, and `@defer`'s triggers in source order, each `[prefix, name, reading, argument]`)
 //! - `["l", name, value]`: Angular `@let`
 //! - `["icu", expression, type, cases]`, `["case", value, children]`: Angular ICU expression
 
@@ -135,7 +135,8 @@ fn block_reading(source: &str, block: &Block<'_>) -> Value {
     // Angular's readings of the expressions: the block's own (`@if`'s, `@for`'s `of`, `@switch`'s, `@case`'s), and `track`'s
     let (mut own, mut track_reading) = (None, None);
     let reading = |e: &Option<_>| e.as_deref().map(|e| self::expression(source, e));
-    // `@defer`'s triggers, in source order: `[prefix, name, reading]`, `reading` a `when`'s expression's or `viewport`'s options'
+    // `@defer`'s triggers, in source order: `[prefix, name, reading, argument]`,
+    // `reading` a `when`'s expression's or `viewport`'s options', `argument` a `timer`'s delay or a trigger's reference
     let mut triggers = vec![];
     let prefix = |prefix: &Option<oxc_htmlish_parser::Span>| prefix.map_or("", |p| p.slice(source));
     for parameter in &block.parameters {
@@ -154,16 +155,39 @@ fn block_reading(source: &str, block: &Block<'_>) -> Value {
             ),
             BlockParameterKind::As { alias: a } => alias = Some(a.slice(source)),
             BlockParameterKind::When { prefix: p, angular, .. } => {
-                triggers.push(json!([prefix(p), "when", reading(angular)]));
+                triggers.push(json!([prefix(p), "when", reading(angular), null]));
             }
             BlockParameterKind::On { prefix: p, triggers: on, .. } => {
                 triggers.extend(on.iter().map(|trigger| {
-                    json!([prefix(p), trigger.name.slice(source), reading(&trigger.options)])
+                    let name = trigger.name.slice(source);
+                    let first = trigger.parameters.iter().flatten().next().map(|p| p.slice(source));
+                    let argument = match name {
+                        "timer" => json!(first.and_then(delay)),
+                        "hover" | "interaction" | "viewport" if trigger.options.is_none() => {
+                            json!(first)
+                        }
+                        _ => Value::Null,
+                    };
+                    json!([prefix(p), name, reading(&trigger.options), argument])
                 }));
             }
         }
     }
     json!([item, expression, track, lets, alias, [own, track_reading], triggers])
+}
+
+/// A `timer`'s delay in ms, as `parseDeferredTime` reads it (`/^\d+\.?\d*(ms|s)?$/`).
+fn delay(time: &str) -> Option<f64> {
+    let (number, scale) = match time.strip_suffix("ms") {
+        Some(number) => (number, 1.0),
+        None => time.strip_suffix('s').map_or((time, 1.0), |number| (number, 1000.0)),
+    };
+    let (int, fraction) = number.split_once('.').unwrap_or((number, ""));
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    if int.is_empty() || !digits(int) || !digits(fraction) {
+        return None;
+    }
+    number.parse::<f64>().ok().map(|n| n * scale)
 }
 
 /// `[code, [[name, [argument, …]], …], comment]`, each piece of code `[text, conditional]`
