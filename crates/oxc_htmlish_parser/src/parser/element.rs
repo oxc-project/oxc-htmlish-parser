@@ -367,28 +367,6 @@ impl<'a> Builder<'a> {
         Ok(Some(value))
     }
 
-    /// Angular: a comment where an attribute could start in the start tag at `tag_start`, `at` at its `/`:
-    /// `//` up to the line break, which it may run past the `>` to (`<div a // c>`), its trailing whitespace left out;
-    /// `/*` through `*/`.
-    fn start_tag_comment(&self, tag_start: usize, at: usize) -> PResult<Attribute<'a>> {
-        let line = self.bytes[at + 1] == b'/';
-        let end = if line {
-            let rest = &self.bytes[at + 2..];
-            let line_end = at + 2 + memchr2(b'\n', b'\r', rest).unwrap_or(rest.len());
-            self.trimmed(at, line_end).end as usize
-        } else {
-            let Some(close) = self.find(at + 2, self.bytes.len(), b"*/") else {
-                return error(
-                    DiagnosticKind::UnterminatedStartTag,
-                    span(tag_start, self.bytes.len()),
-                );
-            };
-            close + 2
-        };
-        let kind = if line { StartTagComment::Line } else { StartTagComment::Block };
-        Ok(Attribute { name: span(at, end), value: None, kind: AttributeKind::Comment(kind) })
-    }
-
     /// Content up to `</name>` (case-insensitive) as one text, `{{ }}` split when `escapable`;
     /// `script`: with the HTML tokenizer's script data escapes.
     fn raw_text(
@@ -475,17 +453,6 @@ impl<'a> Builder<'a> {
         };
         self.close(&open, Some(end_tag), close_start);
         Ok(())
-    }
-
-    /// Angular: `name`'s namespace prefix and local name, as its compiler splits them:
-    /// a prefix is the letters and digits before the first `:`.
-    fn angular_prefix<'n>(&self, name: &'n str) -> Option<(&'n str, &'n str)> {
-        if !self.rules.angular {
-            return None;
-        }
-        let (prefix, local) = name.split_once(':')?;
-        (!prefix.is_empty() && prefix.bytes().all(|b| b.is_ascii_alphanumeric()))
-            .then_some((prefix, local))
     }
 
     /// `[from, gt)` trimmed, when anything is left.

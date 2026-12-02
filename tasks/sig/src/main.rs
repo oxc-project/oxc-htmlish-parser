@@ -23,8 +23,9 @@ mod check;
 use oxc_htmlish_parser::{
     Allocator, Dialect, Parser,
     ast::{
-        AngularAttribute, AngularCode, AngularExpression, AttributeKind, Block, BlockParameterKind,
-        Element, Interpolation, NestedPipeParent, NodeId, NodeKind, Root, TemplateBinding,
+        AngularAttribute, AngularBlock, AngularBlockParameterKind, AngularCode, AngularExpression,
+        AngularNestedPipeParent, AngularTemplateBinding, AttributeKind, Element, Interpolation,
+        NodeId, NodeKind, Root,
     },
 };
 use serde_json::{Value, json};
@@ -106,30 +107,32 @@ fn node(source: &str, root: &Root<'_>, id: NodeId) -> Value {
         NodeKind::Cdata => raw("x"),
         // Never compared: the oracles report it
         NodeKind::EndTag(_) => raw("e"),
-        NodeKind::Block(b) => {
+        NodeKind::AngularBlock(b) => {
             let parameters: Vec<&str> = b.parameters.iter().map(|p| p.span.slice(source)).collect();
-            // As Angular names it (`Block::kind`), or as written
+            // As Angular names it (`AngularBlock::kind`), or as written
             let name = b.kind.name().unwrap_or_else(|| b.name.slice(source));
             json!(["b", name, parameters, children(source, root, id), block_reading(source, b)])
         }
-        NodeKind::LetDeclaration(n) => json!([
+        NodeKind::AngularLetDeclaration(n) => json!([
             "l",
             n.name.slice(source),
             n.value.slice(source),
             n.angular.as_deref().map(|e| expression(source, e))
         ]),
-        NodeKind::Icu(n) => json!([
+        NodeKind::AngularIcu(n) => json!([
             "icu",
             n.expression.slice(source),
             n.type_name.slice(source),
             children(source, root, id)
         ]),
-        NodeKind::IcuCase(n) => json!(["case", n.value.slice(source), children(source, root, id)]),
+        NodeKind::AngularIcuCase(n) => {
+            json!(["case", n.value.slice(source), children(source, root, id)])
+        }
     }
 }
 
 /// `[item, expression, track, [[name, value], …], alias]` from a block's parameters, each `null` when none.
-fn block_reading(source: &str, block: &Block<'_>) -> Value {
+fn block_reading(source: &str, block: &AngularBlock<'_>) -> Value {
     let (mut item, mut expression, mut track, mut lets, mut alias) =
         (None, None, None, vec![], None);
     // Angular's readings of the expressions: the block's own (`@if`'s, `@for`'s `of`, `@switch`'s, `@case`'s), and `track`'s
@@ -141,23 +144,23 @@ fn block_reading(source: &str, block: &Block<'_>) -> Value {
     let prefix = |prefix: &Option<oxc_htmlish_parser::Span>| prefix.map_or("", |p| p.slice(source));
     for parameter in &block.parameters {
         match &parameter.kind {
-            BlockParameterKind::Plain(e) => own = own.or_else(|| reading(e)),
-            BlockParameterKind::ForOf { item: i, expression: e, angular } => {
+            AngularBlockParameterKind::Plain(e) => own = own.or_else(|| reading(e)),
+            AngularBlockParameterKind::ForOf { item: i, expression: e, angular } => {
                 (item, expression) = (Some(i.slice(source)), Some(e.slice(source)));
                 own = own.or_else(|| reading(angular));
             }
-            BlockParameterKind::Track { expression: e, angular } => {
+            AngularBlockParameterKind::Track { expression: e, angular } => {
                 track = Some(e.slice(source));
                 track_reading = track_reading.or_else(|| reading(angular));
             }
-            BlockParameterKind::Let(variables) => lets.extend(
+            AngularBlockParameterKind::Let(variables) => lets.extend(
                 variables.iter().map(|v| json!([v.name.slice(source), v.value.slice(source)])),
             ),
-            BlockParameterKind::As { alias: a } => alias = Some(a.slice(source)),
-            BlockParameterKind::When { prefix: p, angular, .. } => {
+            AngularBlockParameterKind::As { alias: a } => alias = Some(a.slice(source)),
+            AngularBlockParameterKind::When { prefix: p, angular, .. } => {
                 triggers.push(json!([prefix(p), "when", reading(angular), null]));
             }
-            BlockParameterKind::On { prefix: p, triggers: on, .. } => {
+            AngularBlockParameterKind::On { prefix: p, triggers: on, .. } => {
                 triggers.extend(on.iter().map(|trigger| {
                     let name = trigger.name.slice(source);
                     let first = trigger.parameters.iter().flatten().next().map(|p| p.slice(source));
@@ -204,16 +207,16 @@ fn expression(source: &str, e: &AngularExpression<'_>) -> Value {
 }
 
 /// A nested pipe's parens' parent, as `tasks/differential` names it.
-fn parent(parent: NestedPipeParent) -> &'static str {
+fn parent(parent: AngularNestedPipeParent) -> &'static str {
     match parent {
-        NestedPipeParent::Callee => "callee",
-        NestedPipeParent::MemberObject { computed: false } => "member",
-        NestedPipeParent::MemberObject { computed: true } => "index",
-        NestedPipeParent::UnaryArgument => "unary",
-        NestedPipeParent::Conditional { call_argument: false } => "conditional",
-        NestedPipeParent::Conditional { call_argument: true } => "conditional-argument",
-        NestedPipeParent::ObjectValue => "object",
-        NestedPipeParent::Other => "other",
+        AngularNestedPipeParent::Callee => "callee",
+        AngularNestedPipeParent::MemberObject { computed: false } => "member",
+        AngularNestedPipeParent::MemberObject { computed: true } => "index",
+        AngularNestedPipeParent::UnaryArgument => "unary",
+        AngularNestedPipeParent::Conditional { call_argument: false } => "conditional",
+        AngularNestedPipeParent::Conditional { call_argument: true } => "conditional-argument",
+        AngularNestedPipeParent::ObjectValue => "object",
+        AngularNestedPipeParent::Other => "other",
     }
 }
 
@@ -228,7 +231,7 @@ fn code(source: &str, code: &AngularCode) -> Value {
                 n.parens.is_some(),
                 n.last_value,
                 n.spread,
-                parent(n.parens.unwrap_or(NestedPipeParent::Other)),
+                parent(n.parens.unwrap_or(AngularNestedPipeParent::Other)),
                 expression(source, &n.expression)
             ])
         })
@@ -236,20 +239,22 @@ fn code(source: &str, code: &AngularCode) -> Value {
     json!([code.span.slice(source), code.conditional, nested])
 }
 
-fn template_bindings(source: &str, bindings: &[TemplateBinding]) -> Value {
+fn template_bindings(source: &str, bindings: &[AngularTemplateBinding]) -> Value {
     let s = |span: Option<oxc_htmlish_parser::Span>| span.map(|span| span.slice(source));
     // Flat as Angular's: an expression's alias one of its own, of the expression's key
     bindings
         .iter()
         .flat_map(|binding| match binding {
-            TemplateBinding::Expression { key, expression, angular, alias } => {
+            AngularTemplateBinding::Expression { key, expression, angular, alias } => {
                 let reading = angular.as_deref().map(|e| self::expression(source, e));
                 let mut out = vec![json!(["e", s(*key), s(*expression), reading])];
                 out.extend(alias.map(|alias| json!(["a", s(*key), s(Some(alias))])));
                 out
             }
-            TemplateBinding::Let { name, value } => vec![json!(["l", s(Some(*name)), s(*value)])],
-            TemplateBinding::As { key, alias } => {
+            AngularTemplateBinding::Let { name, value } => {
+                vec![json!(["l", s(Some(*name)), s(*value)])]
+            }
+            AngularTemplateBinding::As { key, alias } => {
                 vec![json!(["a", s(Some(*key)), s(Some(*alias))])]
             }
         })
@@ -306,7 +311,7 @@ fn element(source: &str, root: &Root<'_>, id: NodeId, el: &Element<'_>) -> Value
                     json!([name, value, ["ex", e.as_deref().map(|e| expression(source, e))]])
                 }
                 AttributeKind::Plain | AttributeKind::Angular(_) => json!([name, value]),
-                AttributeKind::Comment(_) => json!(["comment", name]),
+                AttributeKind::AngularComment(_) => json!(["comment", name]),
                 AttributeKind::Vue(d) => {
                     let shorthand = d.name.slice(source);
                     let dir = match shorthand {

@@ -114,7 +114,7 @@ impl Builder<'_> {
             self.push(
                 NodeKind::Interpolation(Interpolation {
                     angular: if self.rules.angular {
-                        angular_expression::expression(
+                        angular::expression(
                             self.allocator,
                             self.source,
                             span(open + 2, close),
@@ -204,7 +204,7 @@ impl Interpolation<'_> {
         memchr::memchr_iter(b'&', bytes).any(|at| {
             let char = match dialect {
                 Dialect::Angular => {
-                    angular_expression::character_reference(&bytes[at..]).map(|(char, _)| char)
+                    angular::character_reference(&bytes[at..]).map(|(char, _)| char)
                 }
                 Dialect::Vue => html_quote_reference(&bytes[at..]),
                 Dialect::Html | Dialect::Xhtml => None,

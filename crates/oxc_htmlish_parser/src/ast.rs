@@ -9,6 +9,8 @@
 //!   `v-for`'s, `@for`'s and a microsyntax's splits) are fields; spans that follow from others are methods
 //!   ([`Attribute::span`], [`AngularAttribute::target`]).
 //! - Formatter policy (CSS display, whitespace sensitivity) stays out.
+//! - A type or variant only one dialect has is named with its prefix ([`VueDirective`], [`NodeKind::AngularBlock`]);
+//!   one several share has none ([`Interpolation`], `{{ }}` in Vue and Angular).
 //!
 //! Dialect constructs that are not parsed yet slot in as new [`NodeKind`] / [`AttributeKind`] variants:
 //! Svelte `{expr}` tags and blocks;
@@ -93,13 +95,13 @@ pub enum NodeKind<'a> {
     DocType(DocType),
     Cdata,
     /// An Angular control flow block (`@if (a) { … }`); its content is the node's children.
-    Block(ArenaBox<'a, Block<'a>>),
+    AngularBlock(ArenaBox<'a, AngularBlock<'a>>),
     /// `@let name = value;` (Angular).
-    LetDeclaration(ArenaBox<'a, LetDeclaration<'a>>),
+    AngularLetDeclaration(ArenaBox<'a, AngularLetDeclaration<'a>>),
     /// An Angular ICU expression (`{n, plural, =0 {none} other {many}}`); its cases are the node's children.
-    Icu(ArenaBox<'a, Icu>),
-    /// A case of an [`NodeKind::Icu`] (`=0 {none}`); its content is the node's children.
-    IcuCase(IcuCase),
+    AngularIcu(ArenaBox<'a, AngularIcu>),
+    /// A case of an [`NodeKind::AngularIcu`] (`=0 {none}`); its content is the node's children.
+    AngularIcuCase(AngularIcuCase),
     /// The end tag of an `html`, `head` or `body` whose start tag is omitted (`<title>t</title></head>`):
     /// HTML inserts the element around the content, which stays where it is; the end tag follows it.
     EndTag(ArenaBox<'a, EndTag>),
@@ -113,7 +115,7 @@ pub struct Element<'a> {
     /// in Angular without its namespace prefix (`svg:rect` is `rect`).
     pub key: &'a str,
     pub namespace: Namespace,
-    /// In order, Angular's start-tag comments among them ([`AttributeKind::Comment`]).
+    /// In order, Angular's start-tag comments among them ([`AttributeKind::AngularComment`]).
     pub attributes: ArenaVec<'a, Attribute<'a>>,
     /// `<name …>`, including the `/>` when written; in a Vue SFC, a start tag a `</` ends has no `>` (`<C a="b"</C>`).
     pub start_tag: Span,
@@ -197,13 +199,13 @@ pub enum AttributeKind<'a> {
     Plain,
     Vue(ArenaBox<'a, VueDirective<'a>>),
     /// An Angular start-tag comment, among the attributes as written: [`Attribute::name`] is all of it, and there is no value.
-    Comment(StartTagComment),
+    AngularComment(AngularStartTagComment),
     Angular(AngularAttribute<'a>),
 }
 
-/// The kind of an Angular start-tag comment ([`AttributeKind::Comment`]).
+/// The kind of an Angular start-tag comment ([`AttributeKind::AngularComment`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StartTagComment {
+pub enum AngularStartTagComment {
     /// `//` up to the line break, its trailing whitespace left out (the `>` it runs past is in it: `<div // c>`).
     Line,
     /// `/*` through `*/`.
@@ -218,25 +220,25 @@ pub enum StartTagComment {
 #[derive(Debug)]
 pub enum AngularAttribute<'a> {
     /// `[x]` or `bind-x`, its value read as an expression; `None` without a value, and where Angular reports an error its tokens show.
-    Property(Option<ArenaBox<'a, AngularExpression<'a>>>, BindingForm),
+    Property(Option<ArenaBox<'a, AngularExpression<'a>>>, AngularBindingForm),
     /// `(x)` or `on-x`, its value read as an action; `None` without a value, and where Angular reports an error its tokens show.
-    Event(Option<ArenaBox<'a, AngularAction<'a>>>, BindingForm),
+    Event(Option<ArenaBox<'a, AngularAction<'a>>>, AngularBindingForm),
     /// `[(x)]` or `bindon-x`, its value read as an expression, as `[x]`'s.
-    TwoWay(Option<ArenaBox<'a, AngularExpression<'a>>>, BindingForm),
-    /// `*x`: a structural directive, its value split as its microsyntax ([`TemplateBinding`]);
+    TwoWay(Option<ArenaBox<'a, AngularExpression<'a>>>, AngularBindingForm),
+    /// `*x`: a structural directive, its value split as its microsyntax ([`AngularTemplateBinding`]);
     /// `None` without a value, and where Angular reports one.
     /// Split as written: Angular splits the value with its entities decoded, so `&#59;` is a `;` there, but not here.
-    Template(Option<ArenaBox<'a, ArenaVec<'a, TemplateBinding<'a>>>>),
+    Template(Option<ArenaBox<'a, ArenaVec<'a, AngularTemplateBinding<'a>>>>),
     /// `i18n`, or `i18n-x`, which marks the attribute `x` for translation.
     I18n,
     /// Another name with `{{ }}` in its value (`title="Hi {{ name }}"`), which Angular binds:
     /// each `{{ }}`, read as in text.
-    Interpolation(ArenaBox<'a, ArenaVec<'a, ValueInterpolation<'a>>>),
+    Interpolation(ArenaBox<'a, ArenaVec<'a, AngularValueInterpolation<'a>>>),
 }
 
 /// How a binding's name is written: in delimiters (`[x]`, `(x)`, `[(x)]`), or after a prefix (`bind-x`, `on-x`, `bindon-x`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BindingForm {
+pub enum AngularBindingForm {
     Delimited,
     Prefixed,
 }
@@ -245,7 +247,7 @@ impl AngularAttribute<'_> {
     /// The part of `name` (the attribute's) between the delimiters or after the prefix:
     /// `x` of `[(x)]`, `bind-x`, `i18n-x` and `*x`; empty for `i18n`.
     pub fn target(&self, name: Span) -> Span {
-        use BindingForm::{Delimited, Prefixed};
+        use AngularBindingForm::{Delimited, Prefixed};
         let (start, end) = match self {
             Self::Property(_, Delimited) | Self::Event(_, Delimited) => (1, 1),
             Self::TwoWay(_, Delimited) => (2, 2),
@@ -265,7 +267,7 @@ impl AngularAttribute<'_> {
 /// Read as Angular's compiler reads it (`parseTemplateBindings`); each span inside [`Attribute::value`].
 /// A key is identifiers, keywords or strings joined by `-`, as written; the `:` and the `;` or `,` after a binding are optional.
 #[derive(Debug)]
-pub enum TemplateBinding<'a> {
+pub enum AngularTemplateBinding<'a> {
     /// `key: expression as alias`, or the directive's own first (`key` `None`: `items` of `*ngIf="items"`);
     /// `expression` `None` when none follows (`*ngIf="as x"`), and `angular` its reading (`None` where Angular reports an error its tokens show).
     Expression {
@@ -369,14 +371,14 @@ pub struct AngularExpression<'a> {
     /// The code before the first pipe at the root, and before the comment.
     /// A pipe not at the root stays in it: in brackets ([`AngularCode::nested`]), a template literal's `${}`, a conditional's branch ([`AngularCode::conditional`]).
     pub code: AngularCode<'a>,
-    pub pipes: ArenaVec<'a, Pipe<'a>>,
+    pub pipes: ArenaVec<'a, AngularPipe<'a>>,
     /// `//` to the end, its trailing whitespace left out: Angular reads no code past it, line breaks included.
     pub comment: Option<Span>,
 }
 
 /// A `{{ }}` in an attribute's value ([`AngularAttribute::Interpolation`]).
 #[derive(Debug)]
-pub struct ValueInterpolation<'a> {
+pub struct AngularValueInterpolation<'a> {
     /// Between `{{` and `}}`.
     pub expression: Span,
     /// Angular's reading of it; `None` where it reports an error its tokens show.
@@ -395,7 +397,7 @@ pub struct AngularAction<'a> {
 
 /// `| name: argument : argument` of an [`AngularExpression`].
 #[derive(Debug)]
-pub struct Pipe<'a> {
+pub struct AngularPipe<'a> {
     pub name: Span,
     pub arguments: ArenaVec<'a, AngularCode<'a>>,
 }
@@ -412,18 +414,18 @@ pub struct AngularCode<'a> {
     /// in parens (`(a | p).b`), an argument (`f(a | p)`), an array's element, an object's value, an index (`a[b | p]`),
     /// a spread's (`[...a | p]`).
     /// Empty for a statement, which holds no pipe, and where a conditional's branch holds one (`(a ? b : c | p)`).
-    pub nested: ArenaVec<'a, NestedPipe<'a>>,
+    pub nested: ArenaVec<'a, AngularNestedPipe<'a>>,
 }
 
 /// An expression with pipes below the root of an [`AngularCode`], which Angular reads as a whole (`parsePipe`).
 #[derive(Debug)]
-pub struct NestedPipe<'a> {
+pub struct AngularNestedPipe<'a> {
     /// What it takes the place of: its parens too where Angular needs them (`(a | p).b`), the element otherwise (`a | p` of `f(a | p)`).
     /// Parens that are all of an argument, an index or an array's element (`f((a | p))`, `[(a | p)]`) are not part of it:
     /// Angular reads the pipe there without them too (an object's value keeps them, as Prettier does: `{a: (b | p)}`, and a spread's, as written: `[...(a | p)]`).
     pub span: Span,
     /// Its parens, part of `span`, by what they are part of as Angular reads them; `None` without parens.
-    pub parens: Option<NestedPipeParent>,
+    pub parens: Option<AngularNestedPipeParent>,
     /// It is the last value of an object, or in parens all of it, a trailing `,` aside: right before its `}` (`{a: b | p: {c: 1}}`).
     pub last_value: bool,
     /// It is a spread's expression, in parens or not (`[...a | p]`, `{...(a | p)}`).
@@ -431,9 +433,9 @@ pub struct NestedPipe<'a> {
     pub expression: ArenaBox<'a, AngularExpression<'a>>,
 }
 
-/// What a [`NestedPipe`]'s parens are part of: what follows them first (`!(a | p).b` is a member's object), then what precedes them.
+/// What an [`AngularNestedPipe`]'s parens are part of: what follows them first (`!(a | p).b` is a member's object), then what precedes them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NestedPipeParent {
+pub enum AngularNestedPipeParent {
     /// A call's callee: `(a | p)()`, `(a | p)?.()`.
     Callee,
     /// A member's object: `(a | p).b`, `(a | p)?.b`; an index's (`computed`): `(a | p)[0]`, `(a | p)?.[0]`.
@@ -474,14 +476,14 @@ pub struct ConditionalStart {
 }
 
 #[derive(Debug)]
-pub struct Block<'a> {
+pub struct AngularBlock<'a> {
     /// After `@`, as written (`if`, `else if`, `else   if`).
     pub name: Span,
     /// The name as Angular's compiler reads it.
-    pub kind: BlockKind,
+    pub kind: AngularBlockKind,
     /// Between the parentheses, split at `;` outside quotes and parentheses.
     /// Empty without parentheses.
-    pub parameters: ArenaVec<'a, BlockParameter<'a>>,
+    pub parameters: ArenaVec<'a, AngularBlockParameter<'a>>,
     /// From `@` through the `{`, or through the parameters (or `;`) for a block without a body.
     pub open: Span,
     /// The `}`; `None` for a block without a body
@@ -492,7 +494,7 @@ pub struct Block<'a> {
 /// An Angular block's name, as its compiler reads it: the words of `else if` and `default never` are apart by
 /// whitespace that its `/^else[^\S\r\n]+if/` takes (NBSP too), not a line break or U+000E–U+001F.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BlockKind {
+pub enum AngularBlockKind {
     If,
     ElseIf,
     Else,
@@ -501,7 +503,7 @@ pub enum BlockKind {
     Switch,
     Case,
     Default,
-    /// `default never`, which may go without a body (`@default never;`; then [`Block::close`] is `None`).
+    /// `default never`, which may go without a body (`@default never;`; then [`AngularBlock::close`] is `None`).
     DefaultNever,
     Defer,
     Placeholder,
@@ -513,7 +515,7 @@ pub enum BlockKind {
     Unknown,
 }
 
-impl BlockKind {
+impl AngularBlockKind {
     /// Every kind but [`Unknown`](Self::Unknown).
     pub const KNOWN: [Self; 15] = [
         Self::If,
@@ -557,23 +559,23 @@ impl BlockKind {
 }
 
 #[derive(Debug)]
-pub struct BlockParameter<'a> {
+pub struct AngularBlockParameter<'a> {
     /// Trimmed.
     pub span: Span,
-    pub kind: BlockParameterKind<'a>,
+    pub kind: AngularBlockParameterKind<'a>,
 }
 
 /// A parameter of `@for`, `@if`, `@else if` or `@defer`, split as Angular's compiler reads it.
 ///
 /// By `parseForLoopParameters`, `parseConditionalBlockParameters` and `parsePrimaryTriggers`,
-/// each part trimmed and inside [`BlockParameter::span`].
+/// each part trimmed and inside [`AngularBlockParameter::span`].
 ///
 /// [`Plain`](Self::Plain) for the other blocks' parameters, the first of `@if`, and a shape the compiler reports;
 /// the checks it makes of the names (`$index`, duplicates, a trigger's) are not repeated.
 ///
 /// Each `angular` is Angular's reading of the expression; `None` where it reports an error its tokens show.
 #[derive(Debug)]
-pub enum BlockParameterKind<'a> {
+pub enum AngularBlockParameterKind<'a> {
     /// All of it: the expression of the first of `@if`, `@else if`, `@switch` and `@case`, with its reading;
     /// no reading for another block's (`@defer`'s `hydrate never`, `@placeholder`'s `minimum 1s`) and a shape the compiler reports.
     Plain(Option<ArenaBox<'a, AngularExpression<'a>>>),
@@ -582,7 +584,7 @@ pub enum BlockParameterKind<'a> {
     /// `@for`'s `track expression`.
     Track { expression: Span, angular: Option<ArenaBox<'a, AngularExpression<'a>>> },
     /// `@for`'s `let name = variable, …`.
-    Let(ArenaVec<'a, LetVariable>),
+    Let(ArenaVec<'a, AngularLetVariable>),
     /// `@if`'s and `@else if`'s `as alias`.
     As { alias: Span },
     /// `@defer`'s `when expression`, `prefix` its `prefetch` or `hydrate` (`prefetch when a`).
@@ -594,12 +596,12 @@ pub enum BlockParameterKind<'a> {
     },
     /// `@defer`'s `on trigger, …`, `prefix` its `prefetch` or `hydrate` (`hydrate on idle`).
     /// The triggers split as `OnTriggerParser` splits them, on its expression lexer's tokens.
-    On { prefix: Option<Span>, keyword: Span, triggers: ArenaVec<'a, DeferTrigger<'a>> },
+    On { prefix: Option<Span>, keyword: Span, triggers: ArenaVec<'a, AngularDeferTrigger<'a>> },
 }
 
 /// `viewport({ rootMargin: '10px' })` of `@defer`'s `on idle, viewport({ rootMargin: '10px' })`.
 #[derive(Debug)]
-pub struct DeferTrigger<'a> {
+pub struct AngularDeferTrigger<'a> {
     pub name: Span,
     /// Inside the parentheses, split at the commas outside a `()`, `[]` or `{}`, each from its first token to its last;
     /// `None` without parentheses.
@@ -610,13 +612,13 @@ pub struct DeferTrigger<'a> {
 
 /// `i = $index` of `@for`'s `let i = $index, e = $even`.
 #[derive(Clone, Copy, Debug)]
-pub struct LetVariable {
+pub struct AngularLetVariable {
     pub name: Span,
     pub value: Span,
 }
 
 #[derive(Debug)]
-pub struct LetDeclaration<'a> {
+pub struct AngularLetDeclaration<'a> {
     /// After `@let` and whitespace; empty when none is written (`@let = 1;`).
     pub name: Span,
     /// Between `=` and `;`, trimmed.
@@ -628,7 +630,7 @@ pub struct LetDeclaration<'a> {
 /// The whitespace between the cases is no node, as in Angular's AST;
 /// at the start of a case it is text, which Angular's lexer skips.
 #[derive(Clone, Copy, Debug)]
-pub struct Icu {
+pub struct AngularIcu {
     /// Before the first `,`, trimmed (`n`).
     pub expression: Span,
     /// Between the `,`s, trimmed (`plural`, `select`).
@@ -636,7 +638,7 @@ pub struct Icu {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct IcuCase {
+pub struct AngularIcuCase {
     /// Before the `{`, trimmed (`=0`, `other`).
     pub value: Span,
     /// The offset of its `{`; the `}` ends the node's span.

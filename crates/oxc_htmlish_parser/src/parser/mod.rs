@@ -16,11 +16,8 @@ use crate::{
 use tags::Tag;
 
 mod angular;
-mod angular_expression;
-mod control_flow;
 mod element;
 mod markup;
-mod microsyntax;
 mod tags;
 mod text;
 mod vue;
@@ -370,7 +367,7 @@ impl<'a> Builder<'a> {
                 Braced::Text(start) => (DiagnosticKind::UnclosedBlock, start),
                 Braced::Node => {
                     let node = &self.nodes[open.id.index()];
-                    let kind = if matches!(node.kind, NodeKind::Block(_)) {
+                    let kind = if matches!(node.kind, NodeKind::AngularBlock(_)) {
                         DiagnosticKind::UnclosedBlock
                     } else {
                         DiagnosticKind::InvalidIcu
@@ -499,15 +496,6 @@ impl<'a> Builder<'a> {
         is_tag_start(self.bytes, at)
             && !(self.rules.sfc && self.byte(at + 1) == Some(b'/') && self.at_void_end_tag(at))
             && !(self.rules.angular && self.at_prefix_without_name(at))
-    }
-
-    /// Angular: `<svg:` with no local name after the prefix is no tag; its compiler reads the `<` as text.
-    #[inline(never)]
-    fn at_prefix_without_name(&self, at: usize) -> bool {
-        let colon = self.skip(at + 1, |b| b.is_ascii_alphanumeric());
-        colon > at + 1
-            && self.byte(colon) == Some(b':')
-            && self.tag_name_end(colon + 1) == colon + 1
     }
 
     /// The end tag at `at` (`</`) closes a void element.
