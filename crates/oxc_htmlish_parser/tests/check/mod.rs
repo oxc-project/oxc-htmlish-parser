@@ -104,6 +104,18 @@ pub fn check(root: &Root<'_>, id: NodeId) -> Result<(), String> {
                         variables.iter().flat_map(|v| [v.name, v.value]).collect()
                     }
                     BlockParameterKind::As { alias } => vec![*alias],
+                    BlockParameterKind::When { prefix, keyword, expression, .. } => {
+                        prefix.iter().copied().chain([*keyword, *expression]).collect()
+                    }
+                    BlockParameterKind::On { prefix, keyword, triggers } => prefix
+                        .iter()
+                        .copied()
+                        .chain([*keyword])
+                        .chain(triggers.iter().flat_map(|trigger| {
+                            std::iter::once(trigger.name)
+                                .chain(trigger.parameters.iter().flatten().copied())
+                        }))
+                        .collect(),
                 };
                 let bounds = parts.iter().flat_map(|part| [part.start, part.end]);
                 let bounds =

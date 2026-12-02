@@ -206,9 +206,19 @@ impl Printer<'_, '_> {
                 self.block_parameter(&parameter.kind);
                 if let BlockParameterKind::Plain(Some(angular))
                 | BlockParameterKind::ForOf { angular: Some(angular), .. }
-                | BlockParameterKind::Track { angular: Some(angular), .. } = &parameter.kind
+                | BlockParameterKind::Track { angular: Some(angular), .. }
+                | BlockParameterKind::When { angular: Some(angular), .. } = &parameter.kind
                 {
                     self.line(&format!("% expression{}", angular_expression(self.source, angular)));
+                }
+                if let BlockParameterKind::On { triggers, .. } = &parameter.kind {
+                    for options in triggers.iter().filter_map(|trigger| trigger.options.as_deref())
+                    {
+                        self.line(&format!(
+                            "% options{}",
+                            angular_expression(self.source, options)
+                        ));
+                    }
                 }
             }
             self.depth -= 1;
@@ -237,6 +247,24 @@ impl Printer<'_, '_> {
                 format!("% let {}", variables.join(", "))
             }
             BlockParameterKind::As { alias } => format!("% as {}", q(*alias)),
+            BlockParameterKind::When { prefix, keyword, expression, .. } => {
+                let prefix = prefix.map_or_else(String::new, |p| format!("{} ", q(p)));
+                format!("% {prefix}{} {}", q(*keyword), q(*expression))
+            }
+            BlockParameterKind::On { prefix, keyword, triggers } => {
+                let prefix = prefix.map_or_else(String::new, |p| format!("{} ", q(p)));
+                let triggers: Vec<_> = triggers
+                    .iter()
+                    .map(|trigger| match &trigger.parameters {
+                        None => q(trigger.name),
+                        Some(parameters) => {
+                            let parameters: Vec<_> = parameters.iter().map(|&p| q(p)).collect();
+                            format!("{}({})", q(trigger.name), parameters.join(", "))
+                        }
+                    })
+                    .collect();
+                format!("% {prefix}{} {}", q(*keyword), triggers.join(", "))
+            }
         };
         self.line(&line);
     }

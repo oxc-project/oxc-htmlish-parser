@@ -563,17 +563,19 @@ pub struct BlockParameter<'a> {
     pub kind: BlockParameterKind<'a>,
 }
 
-/// A parameter of `@for`, `@if` or `@else if`, split as Angular's compiler reads it
-/// (`parseForLoopParameters`, `parseConditionalBlockParameters`), each part trimmed and inside [`BlockParameter::span`].
+/// A parameter of `@for`, `@if`, `@else if` or `@defer`, split as Angular's compiler reads it.
+///
+/// By `parseForLoopParameters`, `parseConditionalBlockParameters` and `parsePrimaryTriggers`,
+/// each part trimmed and inside [`BlockParameter::span`].
 ///
 /// [`Plain`](Self::Plain) for the other blocks' parameters, the first of `@if`, and a shape the compiler reports;
-/// the checks it makes of the names (`$index`, duplicates) are not repeated.
+/// the checks it makes of the names (`$index`, duplicates, a trigger's) are not repeated.
 ///
 /// Each `angular` is Angular's reading of the expression; `None` where it reports an error its tokens show.
 #[derive(Debug)]
 pub enum BlockParameterKind<'a> {
     /// All of it: the expression of the first of `@if`, `@else if`, `@switch` and `@case`, with its reading;
-    /// no reading for another block's (`@defer`'s `on viewport`) and a shape the compiler reports.
+    /// no reading for another block's (`@defer`'s `hydrate never`, `@placeholder`'s `minimum 1s`) and a shape the compiler reports.
     Plain(Option<ArenaBox<'a, AngularExpression<'a>>>),
     /// `@for`'s first: `item of expression`, inside the parentheses Angular strips (`(item of items)`).
     ForOf { item: Span, expression: Span, angular: Option<ArenaBox<'a, AngularExpression<'a>>> },
@@ -583,6 +585,27 @@ pub enum BlockParameterKind<'a> {
     Let(ArenaVec<'a, LetVariable>),
     /// `@if`'s and `@else if`'s `as alias`.
     As { alias: Span },
+    /// `@defer`'s `when expression`, `prefix` its `prefetch` or `hydrate` (`prefetch when a`).
+    When {
+        prefix: Option<Span>,
+        keyword: Span,
+        expression: Span,
+        angular: Option<ArenaBox<'a, AngularExpression<'a>>>,
+    },
+    /// `@defer`'s `on trigger, …`, `prefix` its `prefetch` or `hydrate` (`hydrate on idle`).
+    /// The triggers split as `OnTriggerParser` splits them, on its expression lexer's tokens.
+    On { prefix: Option<Span>, keyword: Span, triggers: ArenaVec<'a, DeferTrigger<'a>> },
+}
+
+/// `viewport({ rootMargin: '10px' })` of `@defer`'s `on idle, viewport({ rootMargin: '10px' })`.
+#[derive(Debug)]
+pub struct DeferTrigger<'a> {
+    pub name: Span,
+    /// Inside the parentheses, split at the commas outside a `()`, `[]` or `{}`, each from its first token to its last;
+    /// `None` without parentheses.
+    pub parameters: Option<ArenaVec<'a, Span>>,
+    /// The first parameter of `viewport` when it is an object (`createViewportTrigger`), as Angular reads it.
+    pub options: Option<ArenaBox<'a, AngularExpression<'a>>>,
 }
 
 /// `i = $index` of `@for`'s `let i = $index, e = $even`.

@@ -7,3 +7,6 @@
 @if (a; as b c) {a}
 @switch (a) { @case (1) {x} }
 @defer (on viewport; prefetch on idle) {x}
+@defer (on viewport({trigger: t, rootMargin: '10px, 0px'}); prefetch  when a && b;hydrate on hover , timer(500ms)) {x}
+@defer (on idle, interaction(t),; hydrate never; when; on idle viewport; on timer(500ms) x) {x}
+@defer (on viewport((a), [b, c], {d: 1}), immediate; when x | async; name foo) {x}
