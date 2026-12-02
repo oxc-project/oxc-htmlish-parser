@@ -238,19 +238,19 @@ function angularCompilerSig(source: string): Sig {
       // Trimmed, as Angular keeps it
       case "Comment":
         return ["c", n.value ?? ""];
-      // Our parameters are trimmed (`Block::parameters`).
+      // Our parameters are trimmed (`AngularBlock::parameters`).
       case "Block": {
         // Its template compiler drops a `@for` or `@if` whose parameters it reports: no reading to compare
         const read = ["for", "if", "else if", "switch", "case", "defer"].includes(n.name);
         const reading = read ? ((readings ??= blockReadings(source)).get(n.startSourceSpan.start.offset) ?? UNKNOWN) : NO_READING;
         return ["b", n.name, n.parameters.map((p: any) => p.expression.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, "")), nodes(n.children), reading];
       }
-      // Our value is trimmed (`LetDeclaration::value`).
+      // Our value is trimmed (`AngularLetDeclaration::value`).
       case "LetDeclaration": {
         const value = n.value.replace(/[ \t\n\f\r]+$/, "");
         return ["l", n.name, value, expressionReading(value.replace(/^[ \t\n\f\r]+/, ""))];
       }
-      // Ours are trimmed (`Icu`, `IcuCase`); Angular's lexer skips the whitespace at the start of a case.
+      // Ours are trimmed (`AngularIcu`, `AngularIcuCase`); Angular's lexer skips the whitespace at the start of a case.
       case "Expansion":
         return ["icu", n.switchValue.trim(), n.type.trim(), n.cases.map((c: any) => ["case", c.value, nodes(c.expression, nonBindable)])];
       default:
@@ -383,7 +383,7 @@ const ELEMENTS: Record<string, string[]> = {
   ParenthesizedExpression: ["expression"],
 };
 
-/** What parens around a pipe are part of (`NestedPipeParent`), by the node they are in and its key; `inArgs`: that node is a call's argument. */
+/** What parens around a pipe are part of (`AngularNestedPipeParent`), by the node they are in and its key; `inArgs`: that node is a call's argument. */
 function parentOf(kind: string, key: string, inArgs: boolean): string {
   if ((kind === "Call" || kind === "SafeCall") && key === "receiver") return "callee";
   if ((kind === "PropertyRead" || kind === "SafePropertyRead") && key === "receiver") return "member";
@@ -696,7 +696,7 @@ function whatwgClosing(source: string): boolean {
 }
 
 
-/** The character references ours reads decoded (`unit` in `parser/angular_expression.rs`), a number's aside: the names of an ASCII character or NBSP.
+/** The character references ours reads decoded (`unit` in `parser/angular/expression.rs`), a number's aside: the names of an ASCII character or NBSP.
  * Any other one it reads as no character of the grammar, as Angular does (it reports one outside a string). */
 const READ_REFERENCES: Record<string, string> = {
   Tab: "\t", NewLine: "\n", nbsp: "\u00a0", NonBreakingSpace: "\u00a0", excl: "!", quot: '"', QUOT: '"', num: "#", dollar: "$",

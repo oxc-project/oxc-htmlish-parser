@@ -11,9 +11,9 @@ use insta::{Settings, assert_snapshot, glob};
 use oxc_htmlish_parser::{
     Allocator, Dialect, Parser, Span,
     ast::{
-        AngularAttribute, AngularCode, AngularExpression, Attribute, AttributeKind,
-        BlockParameterKind, Content, Interpolation, NestedPipeParent, NodeId, NodeKind, Quote,
-        Root, TemplateBinding, Whitespace,
+        AngularAttribute, AngularBlockParameterKind, AngularCode, AngularExpression,
+        AngularNestedPipeParent, AngularTemplateBinding, Attribute, AttributeKind, Content,
+        Interpolation, NodeId, NodeKind, Quote, Root, Whitespace,
     },
 };
 
@@ -174,7 +174,7 @@ impl Printer<'_, '_> {
             NodeKind::DocType(n) => format!("DocType value={}", q(n.value)),
             NodeKind::Cdata => format!("Cdata {}", q(node.span)),
             NodeKind::EndTag(tag) => format!("EndTag name={}", q(tag.name)),
-            NodeKind::Block(b) => {
+            NodeKind::AngularBlock(b) => {
                 let parameters: Vec<_> = b.parameters.iter().map(|p| q(p.span)).collect();
                 let close = b.close.map_or("no_body".to_string(), |c| format!("close={}", q(c)));
                 format!(
@@ -184,13 +184,13 @@ impl Printer<'_, '_> {
                     q(b.open)
                 )
             }
-            NodeKind::Icu(n) => {
+            NodeKind::AngularIcu(n) => {
                 format!("Icu expression={} type={}", q(n.expression), q(n.type_name))
             }
-            NodeKind::IcuCase(n) => {
+            NodeKind::AngularIcuCase(n) => {
                 format!("IcuCase value={} open={}", q(n.value), n.open)
             }
-            NodeKind::LetDeclaration(n) => format!(
+            NodeKind::AngularLetDeclaration(n) => format!(
                 "LetDeclaration name={} value={}{}",
                 q(n.name),
                 q(n.value),
@@ -200,18 +200,19 @@ impl Printer<'_, '_> {
             ),
         };
         self.line(&head);
-        if let NodeKind::Block(block) = &node.kind {
+        if let NodeKind::AngularBlock(block) = &node.kind {
             self.depth += 1;
             for parameter in &block.parameters {
                 self.block_parameter(&parameter.kind);
-                if let BlockParameterKind::Plain(Some(angular))
-                | BlockParameterKind::ForOf { angular: Some(angular), .. }
-                | BlockParameterKind::Track { angular: Some(angular), .. }
-                | BlockParameterKind::When { angular: Some(angular), .. } = &parameter.kind
+                if let AngularBlockParameterKind::Plain(Some(angular))
+                | AngularBlockParameterKind::ForOf { angular: Some(angular), .. }
+                | AngularBlockParameterKind::Track { angular: Some(angular), .. }
+                | AngularBlockParameterKind::When { angular: Some(angular), .. } =
+                    &parameter.kind
                 {
                     self.line(&format!("% expression{}", angular_expression(self.source, angular)));
                 }
-                if let BlockParameterKind::On { triggers, .. } = &parameter.kind {
+                if let AngularBlockParameterKind::On { triggers, .. } = &parameter.kind {
                     for options in triggers.iter().filter_map(|trigger| trigger.options.as_deref())
                     {
                         self.line(&format!(
@@ -233,25 +234,27 @@ impl Printer<'_, '_> {
         self.children(id);
     }
 
-    fn block_parameter(&mut self, kind: &BlockParameterKind<'_>) {
+    fn block_parameter(&mut self, kind: &AngularBlockParameterKind<'_>) {
         let q = |span| quoted(self.source, span);
         let line = match kind {
-            BlockParameterKind::Plain(_) => return,
-            BlockParameterKind::ForOf { item, expression, .. } => {
+            AngularBlockParameterKind::Plain(_) => return,
+            AngularBlockParameterKind::ForOf { item, expression, .. } => {
                 format!("% for item={} of={}", q(*item), q(*expression))
             }
-            BlockParameterKind::Track { expression, .. } => format!("% track {}", q(*expression)),
-            BlockParameterKind::Let(variables) => {
+            AngularBlockParameterKind::Track { expression, .. } => {
+                format!("% track {}", q(*expression))
+            }
+            AngularBlockParameterKind::Let(variables) => {
                 let variables: Vec<_> =
                     variables.iter().map(|v| format!("{} = {}", q(v.name), q(v.value))).collect();
                 format!("% let {}", variables.join(", "))
             }
-            BlockParameterKind::As { alias } => format!("% as {}", q(*alias)),
-            BlockParameterKind::When { prefix, keyword, expression, .. } => {
+            AngularBlockParameterKind::As { alias } => format!("% as {}", q(*alias)),
+            AngularBlockParameterKind::When { prefix, keyword, expression, .. } => {
                 let prefix = prefix.map_or_else(String::new, |p| format!("{} ", q(p)));
                 format!("% {prefix}{} {}", q(*keyword), q(*expression))
             }
-            BlockParameterKind::On { prefix, keyword, triggers } => {
+            AngularBlockParameterKind::On { prefix, keyword, triggers } => {
                 let prefix = prefix.map_or_else(String::new, |p| format!("{} ", q(p)));
                 let triggers: Vec<_> = triggers
                     .iter()
@@ -281,7 +284,7 @@ impl Printer<'_, '_> {
         }
         match &attribute.kind {
             AttributeKind::Plain => {}
-            AttributeKind::Comment(kind) => write!(line, " comment({kind:?})").unwrap(),
+            AttributeKind::AngularComment(kind) => write!(line, " comment({kind:?})").unwrap(),
             AttributeKind::Angular(kind) => {
                 let name = match kind {
                     AngularAttribute::Property(..) => "Property",
@@ -329,7 +332,12 @@ impl Printer<'_, '_> {
                     let s = |span: Option<Span>| span.map(|span| span.slice(self.source));
                     for binding in bindings.iter() {
                         match binding {
-                            TemplateBinding::Expression { key, expression, angular, alias } => {
+                            AngularTemplateBinding::Expression {
+                                key,
+                                expression,
+                                angular,
+                                alias,
+                            } => {
                                 write!(
                                     line,
                                     " [{:?}: {:?}{}{}]",
@@ -344,10 +352,10 @@ impl Printer<'_, '_> {
                                     ))
                                 )
                             }
-                            TemplateBinding::Let { name, value } => {
+                            AngularTemplateBinding::Let { name, value } => {
                                 write!(line, " [let {:?} = {:?}]", s(Some(*name)), s(*value))
                             }
-                            TemplateBinding::As { key, alias } => {
+                            AngularTemplateBinding::As { key, alias } => {
                                 write!(line, " [{:?} as {:?}]", s(Some(*key)), s(Some(*alias)))
                             }
                         }
@@ -399,7 +407,7 @@ fn angular_expression(source: &str, e: &AngularExpression<'_>) -> String {
         for n in &code.nested {
             let spread = if n.spread { " spread" } else { "" };
             let parent = match n.parens {
-                None | Some(NestedPipeParent::Other) => String::new(),
+                None | Some(AngularNestedPipeParent::Other) => String::new(),
                 Some(parent) => format!(" {parent:?}"),
             };
             let brace = if n.last_value { " before}" } else { "" };

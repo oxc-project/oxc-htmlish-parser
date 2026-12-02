@@ -7,8 +7,8 @@
 use oxc_htmlish_parser::{
     Span,
     ast::{
-        AngularAttribute, AttributeKind, BlockParameterKind, NodeId, NodeKind, Root,
-        TemplateBinding,
+        AngularAttribute, AngularBlockParameterKind, AngularTemplateBinding, AttributeKind, NodeId,
+        NodeKind, Root,
     },
 };
 
@@ -31,15 +31,20 @@ pub fn check(root: &Root<'_>, id: NodeId) -> Result<(), String> {
                 }
                 // A new kind lists its own parts here
                 let parts: Vec<Span> = match &attribute.kind {
-                    AttributeKind::Plain | AttributeKind::Comment(_) => Vec::new(),
+                    AttributeKind::Plain | AttributeKind::AngularComment(_) => Vec::new(),
                     AttributeKind::Angular(kind) => {
                         if let AngularAttribute::Template(Some(bindings)) = kind {
                             let parts = bindings.iter().flat_map(|binding| match binding {
-                                TemplateBinding::Expression { key, expression, alias, .. } => {
-                                    [*key, *expression, *alias]
+                                AngularTemplateBinding::Expression {
+                                    key,
+                                    expression,
+                                    alias,
+                                    ..
+                                } => [*key, *expression, *alias],
+                                AngularTemplateBinding::Let { name, value } => {
+                                    [Some(*name), *value, None]
                                 }
-                                TemplateBinding::Let { name, value } => [Some(*name), *value, None],
-                                TemplateBinding::As { key, alias } => {
+                                AngularTemplateBinding::As { key, alias } => {
                                     [Some(*key), Some(*alias), None]
                                 }
                             });
@@ -92,22 +97,24 @@ pub fn check(root: &Root<'_>, id: NodeId) -> Result<(), String> {
             Span::new(el.start_tag.end, el.end_tag.map_or(parent.span.end, |tag| tag.span.start))
         }
         NodeKind::ConditionalComment(n) => n.content,
-        NodeKind::Block(b) => {
+        NodeKind::AngularBlock(b) => {
             let mut at = b.open.start;
             for parameter in &b.parameters {
                 let span = parameter.span;
                 let parts: Vec<Span> = match &parameter.kind {
-                    BlockParameterKind::Plain(_) => vec![],
-                    BlockParameterKind::ForOf { item, expression, .. } => vec![*item, *expression],
-                    BlockParameterKind::Track { expression, .. } => vec![*expression],
-                    BlockParameterKind::Let(variables) => {
+                    AngularBlockParameterKind::Plain(_) => vec![],
+                    AngularBlockParameterKind::ForOf { item, expression, .. } => {
+                        vec![*item, *expression]
+                    }
+                    AngularBlockParameterKind::Track { expression, .. } => vec![*expression],
+                    AngularBlockParameterKind::Let(variables) => {
                         variables.iter().flat_map(|v| [v.name, v.value]).collect()
                     }
-                    BlockParameterKind::As { alias } => vec![*alias],
-                    BlockParameterKind::When { prefix, keyword, expression, .. } => {
+                    AngularBlockParameterKind::As { alias } => vec![*alias],
+                    AngularBlockParameterKind::When { prefix, keyword, expression, .. } => {
                         prefix.iter().copied().chain([*keyword, *expression]).collect()
                     }
-                    BlockParameterKind::On { prefix, keyword, triggers } => prefix
+                    AngularBlockParameterKind::On { prefix, keyword, triggers } => prefix
                         .iter()
                         .copied()
                         .chain([*keyword])
@@ -130,7 +137,7 @@ pub fn check(root: &Root<'_>, id: NodeId) -> Result<(), String> {
             }
             Span::new(b.open.end, b.close.map_or(parent.span.end, |c| c.start))
         }
-        NodeKind::IcuCase(c) => Span::new(c.open + 1, parent.span.end - 1),
+        NodeKind::AngularIcuCase(c) => Span::new(c.open + 1, parent.span.end - 1),
         _ => parent.span,
     };
     let mut at = inner.start;

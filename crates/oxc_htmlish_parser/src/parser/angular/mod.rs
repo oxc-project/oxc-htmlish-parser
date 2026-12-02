@@ -1,27 +1,36 @@
 //! Angular: `{{ }}` closed outside string literals, control flow blocks (`@if (a) { … }`), `@let`,
-//! ICU expressions (`{n, plural, =0 {none}}`), and binding and i18n attribute names (`[x]`, `i18n-x`).
+//! ICU expressions (`{n, plural, =0 {none}}`), binding and i18n attribute names (`[x]`, `i18n-x`),
+//! start-tag comments and namespace prefixes (`svg:rect`).
+
+use memchr::memchr2;
 
 use oxc_allocator::ArenaBox;
 
 use super::*;
 
-/// A block's kind from its name as written ([`BlockKind`]).
-fn block_kind(name: &str) -> BlockKind {
+mod control_flow;
+mod expression;
+mod microsyntax;
+
+pub(super) use expression::{character_reference, expression};
+
+/// A block's kind from its name as written ([`AngularBlockKind`]).
+fn block_kind(name: &str) -> AngularBlockKind {
     if name.contains(['\n', '\r']) {
-        return BlockKind::Unknown;
+        return AngularBlockKind::Unknown;
     }
     let words = name.split(is_js_space).filter(|word| !word.is_empty());
-    BlockKind::KNOWN
+    AngularBlockKind::KNOWN
         .into_iter()
         .find(|kind| kind.name().is_some_and(|known| words.clone().eq(known.split(' '))))
-        .unwrap_or(BlockKind::Unknown)
+        .unwrap_or(AngularBlockKind::Unknown)
 }
 
 impl<'a> Builder<'a> {
     /// An Angular block starts at `at`: a block name's first word, by prefix (`@iffy` is a block named `iffy`).
     pub(super) fn at_block(&self, at: usize) -> bool {
         self.byte(at) == Some(b'@')
-            && BlockKind::KNOWN.into_iter().filter_map(BlockKind::name).any(|name| {
+            && AngularBlockKind::KNOWN.into_iter().filter_map(AngularBlockKind::name).any(|name| {
                 let first = name.split(' ').next().unwrap_or(name);
                 self.bytes[at + 1..].starts_with(first.as_bytes())
             })
@@ -104,17 +113,19 @@ impl<'a> Builder<'a> {
         let body = self.byte(at) == Some(b'{');
         // `@default never;` has no body;
         // cases fall through to the next one without one.
-        let never = kind == BlockKind::DefaultNever && self.byte(at) == Some(b';');
+        let never = kind == AngularBlockKind::DefaultNever && self.byte(at) == Some(b';');
         if body || never {
             open_end = at + 1;
-        } else if !(matches!(kind, BlockKind::Case | BlockKind::Default) && self.at_block(at)) {
+        } else if !(matches!(kind, AngularBlockKind::Case | AngularBlockKind::Default)
+            && self.at_block(at))
+        {
             return error(DiagnosticKind::IncompleteBlock, span(start, open_end));
         }
         self.pos = open_end;
         let id = if text {
             self.parent()
         } else {
-            let block = Block {
+            let block = AngularBlock {
                 name: span(name_start, name_end),
                 kind,
                 parameters,
@@ -122,7 +133,7 @@ impl<'a> Builder<'a> {
                 close: None,
             };
             self.push(
-                NodeKind::Block(ArenaBox::new_in(block, &self.allocator)),
+                NodeKind::AngularBlock(ArenaBox::new_in(block, &self.allocator)),
                 span(start, open_end),
             )
         };
@@ -156,12 +167,14 @@ impl<'a> Builder<'a> {
         let Some(comma) = self.find(start + 1, len, b",") else { return invalid() };
         let type_start = self.skip_ws(comma + 1);
         let Some(type_end) = self.find(type_start, len, b",") else { return invalid() };
-        let icu = Icu {
+        let icu = AngularIcu {
             expression: self.trimmed(start + 1, comma),
             type_name: self.trimmed(type_start, type_end),
         };
-        let id = self
-            .push(NodeKind::Icu(ArenaBox::new_in(icu, &self.allocator)), span(start, type_end + 1));
+        let id = self.push(
+            NodeKind::AngularIcu(ArenaBox::new_in(icu, &self.allocator)),
+            span(start, type_end + 1),
+        );
         self.open_container(id, true, Braced::Node);
         self.pos = type_end + 1;
         self.icu_next_case()
@@ -182,8 +195,9 @@ impl<'a> Builder<'a> {
             }
             return error(DiagnosticKind::InvalidIcu, span(at, at + 1));
         };
-        let case = IcuCase { value: self.trimmed(at, open), open: span(open, open + 1).start };
-        let id = self.push(NodeKind::IcuCase(case), span(at, open + 1));
+        let case =
+            AngularIcuCase { value: self.trimmed(at, open), open: span(open, open + 1).start };
+        let id = self.push(NodeKind::AngularIcuCase(case), span(at, open + 1));
         self.open_container(id, true, Braced::Node);
         self.pos = open + 1;
         Ok(())
@@ -198,7 +212,7 @@ impl<'a> Builder<'a> {
         }
         let node = &mut self.nodes[open.id.index()];
         node.span = span(node.span.start as usize, at + 1);
-        if let NodeKind::Block(block) = &mut node.kind {
+        if let NodeKind::AngularBlock(block) = &mut node.kind {
             block.close = Some(span(at, at + 1));
         }
         false
@@ -209,11 +223,13 @@ impl<'a> Builder<'a> {
     fn block_parameters(
         &self,
         from: usize,
-        block: BlockKind,
-        mut out: Option<&mut ArenaVec<'a, BlockParameter<'a>>>,
+        block: AngularBlockKind,
+        mut out: Option<&mut ArenaVec<'a, AngularBlockParameter<'a>>>,
     ) -> PResult<usize> {
         let push =
-            |start: usize, end: usize, out: &mut Option<&mut ArenaVec<'a, BlockParameter<'a>>>| {
+            |start: usize,
+             end: usize,
+             out: &mut Option<&mut ArenaVec<'a, AngularBlockParameter<'a>>>| {
                 let Some(out) = out else { return };
                 let parameter = self.trimmed(start, end);
                 if !parameter.is_empty() {
@@ -284,13 +300,13 @@ impl<'a> Builder<'a> {
             return Ok(());
         }
         let value = self.trimmed(value_start, semicolon);
-        let declaration = LetDeclaration {
+        let declaration = AngularLetDeclaration {
             name: span(name_start, name_end),
             value,
-            angular: angular_expression::expression(self.allocator, self.source, value, false),
+            angular: expression::expression(self.allocator, self.source, value, false),
         };
         self.push(
-            NodeKind::LetDeclaration(ArenaBox::new_in(declaration, &self.allocator)),
+            NodeKind::AngularLetDeclaration(ArenaBox::new_in(declaration, &self.allocator)),
             span(start, self.pos),
         );
         Ok(())
@@ -321,6 +337,51 @@ impl<'a> Builder<'a> {
         }
         Ok(text)
     }
+    /// Angular: a comment where an attribute could start in the start tag at `tag_start`, `at` at its `/`:
+    /// `//` up to the line break, which it may run past the `>` to (`<div a // c>`), its trailing whitespace left out;
+    /// `/*` through `*/`.
+    pub(super) fn start_tag_comment(&self, tag_start: usize, at: usize) -> PResult<Attribute<'a>> {
+        let line = self.bytes[at + 1] == b'/';
+        let end = if line {
+            let rest = &self.bytes[at + 2..];
+            let line_end = at + 2 + memchr2(b'\n', b'\r', rest).unwrap_or(rest.len());
+            self.trimmed(at, line_end).end as usize
+        } else {
+            let Some(close) = self.find(at + 2, self.bytes.len(), b"*/") else {
+                return error(
+                    DiagnosticKind::UnterminatedStartTag,
+                    span(tag_start, self.bytes.len()),
+                );
+            };
+            close + 2
+        };
+        let kind = if line { AngularStartTagComment::Line } else { AngularStartTagComment::Block };
+        Ok(Attribute {
+            name: span(at, end),
+            value: None,
+            kind: AttributeKind::AngularComment(kind),
+        })
+    }
+
+    /// Angular: `name`'s namespace prefix and local name, as its compiler splits them:
+    /// a prefix is the letters and digits before the first `:`.
+    pub(super) fn angular_prefix<'n>(&self, name: &'n str) -> Option<(&'n str, &'n str)> {
+        if !self.rules.angular {
+            return None;
+        }
+        let (prefix, local) = name.split_once(':')?;
+        (!prefix.is_empty() && prefix.bytes().all(|b| b.is_ascii_alphanumeric()))
+            .then_some((prefix, local))
+    }
+
+    /// Angular: `<svg:` with no local name after the prefix is no tag; its compiler reads the `<` as text.
+    #[inline(never)]
+    pub(super) fn at_prefix_without_name(&self, at: usize) -> bool {
+        let colon = self.skip(at + 1, |b| b.is_ascii_alphanumeric());
+        colon > at + 1
+            && self.byte(colon) == Some(b':')
+            && self.tag_name_end(colon + 1) == colon + 1
+    }
 }
 
 /// An attribute's kind, as Angular's compiler reads its name (`parseAttribute`) and value (see [`AngularAttribute`]);
@@ -334,7 +395,7 @@ pub(super) fn attribute<'a>(
     /// The prefixes it reads before the delimiters (`BIND_NAME_REGEXP`):
     /// the bindings' ours when a name follows, the others none of our kinds.
     const KEYWORDS: [&str; 7] = ["bind-", "let-", "ref-", "#", "on-", "bindon-", "@"];
-    use BindingForm::{Delimited, Prefixed};
+    use AngularBindingForm::{Delimited, Prefixed};
     let n = name.slice(source);
     let prefixed = |prefix: &str| n.strip_prefix(prefix).is_some_and(|target| !target.is_empty());
     // The delimiters by the prefix alone (`[(a)-]` binds nothing), around a name
@@ -362,10 +423,10 @@ pub(super) fn attribute<'a>(
         match &mut kind {
             AngularAttribute::Property(expression, _) | AngularAttribute::TwoWay(expression, _) => {
                 *expression =
-                    value.and_then(|v| angular_expression::expression(allocator, source, v, true));
+                    value.and_then(|v| expression::expression(allocator, source, v, true));
             }
             AngularAttribute::Event(action, _) => {
-                *action = value.and_then(|v| angular_expression::action(allocator, source, v));
+                *action = value.and_then(|v| expression::action(allocator, source, v));
             }
             _ => {}
         }
@@ -379,9 +440,9 @@ pub(super) fn attribute<'a>(
         interpolations(source.as_bytes(), value.start as usize, value.end as usize).peekable();
     expressions.peek()?;
     let expressions = ArenaVec::from_iter_in(
-        expressions.map(|expression| ValueInterpolation {
+        expressions.map(|expression| AngularValueInterpolation {
             expression,
-            angular: angular_expression::expression(allocator, source, expression, true),
+            angular: expression::expression(allocator, source, expression, true),
         }),
         &allocator,
     );
@@ -473,7 +534,7 @@ pub(super) fn interpolations(
 /// One step through Angular expression text: string literals open at `'`, `"` and `` ` `` (when `opens`),
 /// and a `\` escapes the next byte.
 /// Returns the bytes the step takes, and whether `b` lies outside any string (and is no escape).
-pub(super) fn string_step(b: u8, quote: &mut Option<u8>, opens: bool) -> (usize, bool) {
+fn string_step(b: u8, quote: &mut Option<u8>, opens: bool) -> (usize, bool) {
     match (b, *quote) {
         (b'\\', _) => (2, false),
         (b, Some(q)) if b == q => {

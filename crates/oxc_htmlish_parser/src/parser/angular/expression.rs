@@ -5,9 +5,12 @@
 
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec};
 
-use super::angular::string_step;
+use super::string_step;
 use crate::{
-    ast::{AngularAction, AngularCode, AngularExpression, NestedPipe, NestedPipeParent, Pipe},
+    ast::{
+        AngularAction, AngularCode, AngularExpression, AngularNestedPipe, AngularNestedPipeParent,
+        AngularPipe,
+    },
     span::{Span, span},
 };
 
@@ -158,7 +161,7 @@ impl<'s> Code<'s> {
         allocator: &'a Allocator,
         first: usize,
         end: usize,
-    ) -> Option<ArenaVec<'a, NestedPipe<'a>>> {
+    ) -> Option<ArenaVec<'a, AngularNestedPipe<'a>>> {
         let mut nested = ArenaVec::new_in(&allocator);
         let tokens = &self.tokens;
         // No pipe below the root: nothing to read, as in most code
@@ -217,7 +220,7 @@ impl<'s> Code<'s> {
                             && !self.after_spread(element.open);
                         self.parent(&element, i, stack.last(), object_value, first, end)
                     } else {
-                        NestedPipeParent::Other
+                        AngularNestedPipeParent::Other
                     };
                     self.close(
                         &element,
@@ -236,7 +239,7 @@ impl<'s> Code<'s> {
                             i,
                             false,
                             last_value,
-                            NestedPipeParent::Other,
+                            AngularNestedPipeParent::Other,
                             &mut found,
                         )?;
                         element.next(i);
@@ -287,12 +290,12 @@ impl<'s> Code<'s> {
         }
         for Found { span, parens, last_value, spread, inner } in found {
             let expression = expression(allocator, self.source, inner, self.decoded)?;
-            nested.push(NestedPipe { span, parens, last_value, spread, expression });
+            nested.push(AngularNestedPipe { span, parens, last_value, spread, expression });
         }
         Some(nested)
     }
 
-    /// What the parens of `element`, closed at `close`, are part of ([`NestedPipe::parens`]), in the tokens in `[first, end)`:
+    /// What the parens of `element`, closed at `close`, are part of ([`AngularNestedPipe::parens`]), in the tokens in `[first, end)`:
     /// what follows them binds first (`!(a | p).b` is a member's object), then what precedes them.
     /// `level`: the element they are in, `None` at the root; `object_value`: they are all of an object's value.
     fn parent(
@@ -303,17 +306,19 @@ impl<'s> Code<'s> {
         object_value: bool,
         first: usize,
         end: usize,
-    ) -> NestedPipeParent {
+    ) -> AngularNestedPipeParent {
         let t = |at: usize| (first..end).contains(&at).then(|| self.tokens[at]);
         let call_argument = level.is_some_and(|level| level.call);
         let after = t(close + 1);
         let optional = after.is_some_and(|a| a.is(Kind::Operator, "?."));
         let next = if optional { t(close + 2) } else { after };
         match next {
-            Some(n) if n.is_char(b'(') => return NestedPipeParent::Callee,
-            Some(n) if n.is_char(b'[') => return NestedPipeParent::MemberObject { computed: true },
+            Some(n) if n.is_char(b'(') => return AngularNestedPipeParent::Callee,
+            Some(n) if n.is_char(b'[') => {
+                return AngularNestedPipeParent::MemberObject { computed: true };
+            }
             Some(n) if n.is_char(b'.') || (optional && n.kind == Kind::Identifier) => {
-                return NestedPipeParent::MemberObject { computed: false };
+                return AngularNestedPipeParent::MemberObject { computed: false };
             }
             _ => {}
         }
@@ -329,15 +334,15 @@ impl<'s> Code<'s> {
         });
         // A prefix one: no value before it (`a - (b | p)` is a binary's)
         if before.is_some_and(|b| b.is_prefix() && !self.follows_value(element.open - 1, first)) {
-            NestedPipeParent::UnaryArgument
+            AngularNestedPipeParent::UnaryArgument
         } else if (element.in_conditional && ends)
             || (starts && after.is_some_and(|a| a.is(Kind::Operator, "?")))
         {
-            NestedPipeParent::Conditional { call_argument }
+            AngularNestedPipeParent::Conditional { call_argument }
         } else if object_value {
-            NestedPipeParent::ObjectValue
+            AngularNestedPipeParent::ObjectValue
         } else {
-            NestedPipeParent::Other
+            AngularNestedPipeParent::Other
         }
     }
 
@@ -377,7 +382,7 @@ impl<'s> Code<'s> {
         end: usize,
         alone: bool,
         last_value: bool,
-        parent: NestedPipeParent,
+        parent: AngularNestedPipeParent,
         found: &mut Vec<Found>,
     ) -> Option<()> {
         let Some(start) = element.start.filter(|_| element.pipe && !element.conditional) else {
@@ -400,7 +405,7 @@ impl<'s> Code<'s> {
 /// An outermost nested pipe found, read after the scan ([`Code::nested`]).
 struct Found {
     span: Span,
-    parens: Option<NestedPipeParent>,
+    parens: Option<AngularNestedPipeParent>,
     last_value: bool,
     spread: bool,
     /// The expression's
@@ -525,7 +530,7 @@ pub fn expression<'a>(
     let mut ends = breaks.iter().copied().chain([tokens.len()]);
     let code_end = ends.next()?;
     let code = read.piece(allocator, 0, code_end)?;
-    let mut pipes: ArenaVec<'a, Pipe<'a>> = ArenaVec::new_in(&allocator);
+    let mut pipes: ArenaVec<'a, AngularPipe<'a>> = ArenaVec::new_in(&allocator);
     let mut first = code_end + 1;
     for end in ends {
         if tokens[first - 1].is(Kind::Operator, "|") {
@@ -533,7 +538,7 @@ pub fn expression<'a>(
             if end - first != 1 || !matches!(tokens[first].kind, Kind::Identifier | Kind::Keyword) {
                 return None;
             }
-            pipes.push(Pipe {
+            pipes.push(AngularPipe {
                 name: read.span(first, end)?,
                 arguments: ArenaVec::new_in(&allocator),
             });
@@ -858,7 +863,7 @@ fn unit(bytes: &[u8], at: usize, decoded: bool) -> Option<(u8, usize)> {
 // Rare: kept out of the lexer's loops
 #[cold]
 #[inline(never)]
-pub(super) fn character_reference(bytes: &[u8]) -> Option<(u8, usize)> {
+pub fn character_reference(bytes: &[u8]) -> Option<(u8, usize)> {
     let len = bytes[1..].iter().take_while(|&&b| b.is_ascii_alphanumeric() || b == b'#').count();
     if len == 0 || bytes.get(1 + len) != Some(&b';') {
         return None;

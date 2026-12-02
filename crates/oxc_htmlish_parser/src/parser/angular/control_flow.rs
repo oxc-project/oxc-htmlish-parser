@@ -1,16 +1,15 @@
 //! Angular's `@for`, `@if` and `@defer` parameters, split as its compiler reads them
-//! (`parseForLoopParameters`, `parseConditionalBlockParameters`, `parsePrimaryTriggers`), and their expressions' readings (`angular_expression.rs`).
+//! (`parseForLoopParameters`, `parseConditionalBlockParameters`, `parsePrimaryTriggers`), and their expressions' readings (`expression.rs`).
 
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec};
 
-use super::{
-    angular_expression::{Kind, Lexer},
-    is_identifier_part, is_js_space, skip_js_space, trim_js,
-};
+use super::expression::{Kind, Lexer};
 use crate::{
     ast::{
-        AngularExpression, BlockKind, BlockParameter, BlockParameterKind, DeferTrigger, LetVariable,
+        AngularBlockKind, AngularBlockParameter, AngularBlockParameterKind, AngularDeferTrigger,
+        AngularExpression, AngularLetVariable,
     },
+    parser::{is_identifier_part, is_js_space, skip_js_space, trim_js},
     span::{Span, span},
 };
 
@@ -18,51 +17,55 @@ use crate::{
 pub fn parameter<'a>(
     allocator: &'a Allocator,
     source: &str,
-    block: BlockKind,
+    block: AngularBlockKind,
     index: usize,
     parameter: Span,
-) -> BlockParameter<'a> {
+) -> AngularBlockParameter<'a> {
     let s = parameter.slice(source);
     let base = parameter.start as usize;
     let at = |(start, end): (usize, usize)| span(base + start, base + end);
-    let read = |expression: Span| {
-        super::angular_expression::expression(allocator, source, expression, false)
-    };
+    let read =
+        |expression: Span| super::expression::expression(allocator, source, expression, false);
     let kind = match (block, index) {
-        (BlockKind::For, 0) => for_of(s).map(|(item, expression)| BlockParameterKind::ForOf {
-            item: at(item),
-            expression: at(expression),
-            angular: read(at(expression)),
-        }),
+        (AngularBlockKind::For, 0) => {
+            for_of(s).map(|(item, expression)| AngularBlockParameterKind::ForOf {
+                item: at(item),
+                expression: at(expression),
+                angular: read(at(expression)),
+            })
+        }
         // `let` first, as Angular tries it
-        (BlockKind::For, _) => match after_keyword(s, "let") {
-            Some(from) => let_variables(allocator, s, from, at).map(BlockParameterKind::Let),
+        (AngularBlockKind::For, _) => match after_keyword(s, "let") {
+            Some(from) => let_variables(allocator, s, from, at).map(AngularBlockParameterKind::Let),
             None => after_keyword(s, "track").map(|from| {
                 let expression = at(trim_js(s, (from, s.len())));
-                BlockParameterKind::Track { expression, angular: read(expression) }
+                AngularBlockParameterKind::Track { expression, angular: read(expression) }
             }),
         },
-        (BlockKind::If | BlockKind::ElseIf, 1..) => after_keyword(s, "as")
+        (AngularBlockKind::If | AngularBlockKind::ElseIf, 1..) => after_keyword(s, "as")
             .map(|from| trim_js(s, (from, s.len())))
             .filter(|&(start, end)| is_identifier(&s[start..end]))
-            .map(|alias| BlockParameterKind::As { alias: at(alias) }),
-        (BlockKind::Defer, _) => defer(allocator, source, s, at, &read),
+            .map(|alias| AngularBlockParameterKind::As { alias: at(alias) }),
+        (AngularBlockKind::Defer, _) => defer(allocator, source, s, at, &read),
         _ => None,
     };
     let kind = kind.unwrap_or_else(|| {
         let expression = index == 0
             && matches!(
                 block,
-                BlockKind::If | BlockKind::ElseIf | BlockKind::Switch | BlockKind::Case
+                AngularBlockKind::If
+                    | AngularBlockKind::ElseIf
+                    | AngularBlockKind::Switch
+                    | AngularBlockKind::Case
             );
-        BlockParameterKind::Plain(if expression { read(parameter) } else { None })
+        AngularBlockParameterKind::Plain(if expression { read(parameter) } else { None })
     });
-    BlockParameter { span: parameter, kind }
+    AngularBlockParameter { span: parameter, kind }
 }
 
 /// `@defer`'s `when` and `on`, by the patterns `parsePrimaryTriggers` tries:
 /// `/^when\s/` and `/^on\s/`, after `/^prefetch\s+/` or `/^hydrate\s+/` too.
-/// Not read yet, so [`Plain`](BlockParameterKind::Plain): `@defer`'s `hydrate never` and `name x`,
+/// Not read yet, so [`Plain`](AngularBlockParameterKind::Plain): `@defer`'s `hydrate never` and `name x`,
 /// and the `when` and `let` of `@boundary`'s `@error` (`createBoundaryBlock`), whose `when` is an expression too.
 fn defer<'a>(
     allocator: &'a Allocator,
@@ -70,7 +73,7 @@ fn defer<'a>(
     s: &str,
     at: impl Fn((usize, usize)) -> Span,
     read: &impl Fn(Span) -> Option<ArenaBox<'a, AngularExpression<'a>>>,
-) -> Option<BlockParameterKind<'a>> {
+) -> Option<AngularBlockParameterKind<'a>> {
     let (prefix, from) = ["prefetch", "hydrate"]
         .into_iter()
         .find_map(|word| Some((Some(at((0, word.len()))), after_keyword(s, word)?)))
@@ -79,7 +82,7 @@ fn defer<'a>(
     if let Some(after) = after_keyword(rest, "when") {
         let expression = at(trim_js(s, (from + after, s.len())));
         let keyword = at((from, from + "when".len()));
-        return Some(BlockParameterKind::When {
+        return Some(AngularBlockParameterKind::When {
             prefix,
             keyword,
             expression,
@@ -88,7 +91,7 @@ fn defer<'a>(
     }
     let after = from + after_keyword(rest, "on")?;
     let triggers = triggers(allocator, source, at((after, s.len())), read)?;
-    Some(BlockParameterKind::On { prefix, keyword: at((from, from + "on".len())), triggers })
+    Some(AngularBlockParameterKind::On { prefix, keyword: at((from, from + "on".len())), triggers })
 }
 
 /// `on`'s triggers in `at`, split as `OnTriggerParser` splits them; `None` where it reports a token.
@@ -97,7 +100,7 @@ fn triggers<'a>(
     source: &str,
     at: Span,
     read: &impl Fn(Span) -> Option<ArenaBox<'a, AngularExpression<'a>>>,
-) -> Option<ArenaVec<'a, DeferTrigger<'a>>> {
+) -> Option<ArenaVec<'a, AngularDeferTrigger<'a>>> {
     let mut tokens = vec![];
     Lexer::new(at.slice(source), false).scan(&mut tokens, false)?;
     let base = at.start as usize;
@@ -158,7 +161,7 @@ fn triggers<'a>(
                 name.slice(source) == "viewport" && first.slice(source).starts_with('{')
             })
             .and_then(|&first| read(first));
-        out.push(DeferTrigger { name, parameters, options });
+        out.push(AngularDeferTrigger { name, parameters, options });
         // Past the name or the `)`, and the `,`
         i += 2;
     }
@@ -226,7 +229,7 @@ fn let_variables<'a>(
     s: &str,
     from: usize,
     at: impl Fn((usize, usize)) -> Span,
-) -> Option<ArenaVec<'a, LetVariable>> {
+) -> Option<ArenaVec<'a, AngularLetVariable>> {
     let mut variables = ArenaVec::new_in(&allocator);
     let mut part_start = from;
     for part in s[from..].split(',') {
@@ -240,7 +243,7 @@ fn let_variables<'a>(
         if !is_identifier(&s[name.0..name.1]) || value.0 == value.1 {
             return None;
         }
-        variables.push(LetVariable { name: at(name), value: at(value) });
+        variables.push(AngularLetVariable { name: at(name), value: at(value) });
         part_start += part.len() + 1;
     }
     Some(variables)

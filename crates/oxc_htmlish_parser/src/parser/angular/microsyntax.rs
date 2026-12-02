@@ -1,12 +1,12 @@
 //! Angular's microsyntax (`*ngFor="let item of items; trackBy: f"`), split as its compiler reads it (`parseTemplateBindings`),
-//! on its expression lexer's tokens (`angular_expression.rs`): an expression ends where its parser stops (`parsePipe`):
+//! on its expression lexer's tokens (`expression.rs`): an expression ends where its parser stops (`parsePipe`):
 //! after a value, only an operator, `(`, `[`, `.`, a template literal, or the `:` of a conditional or a pipe's argument continues it.
 
 use oxc_allocator::{Allocator, ArenaVec};
 
-use super::angular_expression::{Kind, Lexer, Token};
+use super::expression::{Kind, Lexer, Token};
 use crate::{
-    ast::TemplateBinding,
+    ast::AngularTemplateBinding,
     span::{Span, span},
 };
 
@@ -15,7 +15,7 @@ pub fn template_bindings<'a>(
     allocator: &'a Allocator,
     source: &str,
     value: Span,
-) -> Option<ArenaVec<'a, TemplateBinding<'a>>> {
+) -> Option<ArenaVec<'a, AngularTemplateBinding<'a>>> {
     let s = value.slice(source);
     let mut tokens = vec![];
     Lexer::new(s, true).scan(&mut tokens, false)?;
@@ -39,13 +39,13 @@ pub fn template_bindings<'a>(
             } else {
                 None
             };
-            parser.out.push(TemplateBinding::Let { name, value });
+            parser.out.push(AngularTemplateBinding::Let { name, value });
             parser.terminator();
         } else {
             let key = parser.key()?;
             if parser.peek_keyword("as") {
                 let alias = parser.alias()?;
-                parser.out.push(TemplateBinding::As { key, alias });
+                parser.out.push(AngularTemplateBinding::As { key, alias });
             } else {
                 parser.directive_bindings(Some(key))?;
             }
@@ -61,7 +61,7 @@ struct Bindings<'t, 's, 'a> {
     tokens: &'t [Token<'s>],
     at: usize,
     base: usize,
-    out: ArenaVec<'a, TemplateBinding<'a>>,
+    out: ArenaVec<'a, AngularTemplateBinding<'a>>,
 }
 
 impl Bindings<'_, '_, '_> {
@@ -123,16 +123,15 @@ impl Bindings<'_, '_, '_> {
             self.at = expression_end(self.tokens, first)?;
             Some(self.span(first, self.at - 1))
         };
-        let angular = expression.and_then(|e| {
-            super::angular_expression::expression(self.allocator, self.source, e, true)
-        });
+        let angular = expression
+            .and_then(|e| super::expression::expression(self.allocator, self.source, e, true));
         let alias = if self.peek_keyword("as") {
             Some(self.alias()?)
         } else {
             self.terminator();
             None
         };
-        self.out.push(TemplateBinding::Expression { key, expression, angular, alias });
+        self.out.push(AngularTemplateBinding::Expression { key, expression, angular, alias });
         Some(())
     }
 }
