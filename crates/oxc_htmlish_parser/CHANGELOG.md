@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.12](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.11...oxc-htmlish-parser-v0.0.12) - 2026-12-02
+
+### Added
+
+- *(parser/angular)* read `@defer`'s `when` and `on` triggers ([#50](https://github.com/oxc-project/oxc-htmlish-parser/pull/50))
+
+### Other
+
+- *(parser)* [**breaking**] group Angular modules under `parser/angular/` and prefix Angular-only AST types ([#51](https://github.com/oxc-project/oxc-htmlish-parser/pull/51))
+
 ## [0.0.11](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.10...oxc-htmlish-parser-v0.0.11) - 2026-11-25
 
 ### Added
