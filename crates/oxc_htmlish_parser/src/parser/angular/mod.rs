@@ -2,8 +2,6 @@
 //! ICU expressions (`{n, plural, =0 {none}}`), binding and i18n attribute names (`[x]`, `i18n-x`),
 //! start-tag comments and namespace prefixes (`svg:rect`).
 
-use memchr::memchr2;
-
 use oxc_allocator::ArenaBox;
 
 use super::*;
@@ -337,32 +335,6 @@ impl<'a> Builder<'a> {
         }
         Ok(text)
     }
-    /// Angular: a comment where an attribute could start in the start tag at `tag_start`, `at` at its `/`:
-    /// `//` up to the line break, which it may run past the `>` to (`<div a // c>`), its trailing whitespace left out;
-    /// `/*` through `*/`.
-    pub(super) fn start_tag_comment(&self, tag_start: usize, at: usize) -> PResult<Attribute<'a>> {
-        let line = self.bytes[at + 1] == b'/';
-        let end = if line {
-            let rest = &self.bytes[at + 2..];
-            let line_end = at + 2 + memchr2(b'\n', b'\r', rest).unwrap_or(rest.len());
-            self.trimmed(at, line_end).end as usize
-        } else {
-            let Some(close) = self.find(at + 2, self.bytes.len(), b"*/") else {
-                return error(
-                    DiagnosticKind::UnterminatedStartTag,
-                    span(tag_start, self.bytes.len()),
-                );
-            };
-            close + 2
-        };
-        let kind = if line { AngularStartTagComment::Line } else { AngularStartTagComment::Block };
-        Ok(Attribute {
-            name: span(at, end),
-            value: None,
-            kind: AttributeKind::AngularComment(kind),
-        })
-    }
-
     /// Angular: `name`'s namespace prefix and local name, as its compiler splits them:
     /// a prefix is the letters and digits before the first `:`.
     pub(super) fn angular_prefix<'n>(&self, name: &'n str) -> Option<(&'n str, &'n str)> {

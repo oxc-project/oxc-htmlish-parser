@@ -41,7 +41,8 @@ pub enum Dialect {
     /// An Astro component, as its compiler reads it: a tag name and an end tag match as written, nothing closes implicitly,
     /// an element its end tag does not close is an error, and `/>` closes any element.
     /// The frontmatter (`---` … `---`) is the first node; `script`, `style` and an element with `is:raw` hold raw text.
-    /// Expressions (`{…}`) are not parsed yet.
+    /// Expressions (`{…}`) end where a JS lexer says, their markup parsed as children;
+    /// fragments (`<>`), start-tag comments (`//` and `/* */`) and type arguments (`<C<T>>`) are read as JSX reads them.
     Astro,
 }
 
@@ -140,7 +141,7 @@ struct Rules {
     /// `=` and a start-tag comment ending an unquoted value, `=` opening a nameless attribute,
     /// a `[` attribute name running while its brackets are open (`[class.[&>svg]:w-4]`), and binding names.
     angular: bool,
-    /// Astro's compiler's reading ([`Dialect::Astro`]): the frontmatter, `{` and `}` (not parsed yet), `is:raw`,
+    /// Astro's compiler's reading ([`Dialect::Astro`]): the frontmatter, expressions, JSX's fragments, start-tag comments and type arguments, `is:raw`,
     /// raw text closed at `</name` with anything after it, its attribute names and values, and `<?` as text.
     astro: bool,
     /// A void element's end tag (`</br>`) is text, as Vue and Astro drop it (DIVERGENCES.md#void-element-end-tags).
@@ -545,8 +546,16 @@ impl<'a> Builder<'a> {
 
     /// Where an end tag's name starts after `</` at `start`:
     /// right there, as in the HTML tokenizer; past whitespace, as Vue's and Angular's compilers read it (DIVERGENCES.md#end-tag-after-whitespace).
+    /// In Astro past JS comments too, before the `/` and after it (`</ /* c */ p>`, `<// c⏎/p>`), as JSX reads them.
     fn end_tag_name_start(&self, start: usize) -> usize {
-        if self.rules.end_tag_whitespace { self.skip_ws(start + 2) } else { start + 2 }
+        if self.rules.astro {
+            let slash = self.skip_js_trivia(start + 1);
+            if self.byte(slash) == Some(b'/') { self.skip_js_trivia(slash + 1) } else { slash }
+        } else if self.rules.end_tag_whitespace {
+            self.skip_ws(start + 2)
+        } else {
+            start + 2
+        }
     }
 
     /// The offset of `pat` in `[from, limit)`.
@@ -564,15 +573,17 @@ impl<'a> Builder<'a> {
     }
 
     /// `<` followed by what can start markup; any other `<` is text.
-    /// A void element's end tag is text with `void_end_tag_text`, and in Astro `<?`, as its compiler reads it.
+    /// A void element's end tag is text with `void_end_tag_text`; in Astro `<>` is a fragment, and `<?` text, as its compiler reads them.
     #[inline]
     fn at_markup(&self, at: usize) -> bool {
-        is_tag_start(self.bytes, at)
+        // The fragment's test last: ahead of the chain, it stops `at_markup` inlining
+        (is_tag_start(self.bytes, at)
             && !(self.rules.void_end_tag_text
                 && self.byte(at + 1) == Some(b'/')
                 && self.at_void_end_tag(at))
             && !(self.rules.angular && self.at_prefix_without_name(at))
-            && !(self.rules.astro && self.byte(at + 1) == Some(b'?'))
+            && !(self.rules.astro && self.byte(at + 1) == Some(b'?')))
+            || (self.rules.astro && self.bytes[at..].starts_with(b"<>"))
     }
 
     /// The end tag at `at` (`</`) closes a void element.
@@ -767,7 +778,8 @@ mod tests {
             ("<p a=`b>", Dialect::Astro, UnterminatedExpression, 5),
             ("{a && <p>x}", Dialect::Astro, UnexpectedBrace, 10),
             ("{a && <p>x", Dialect::Astro, UnclosedElement, 6),
-            ("{a && <>x</>}", Dialect::Astro, AstroFragment, 6),
+            ("<C<T>a", Dialect::Astro, UnterminatedStartTag, 0),
+            ("<C<{a: '>'}", Dialect::Astro, UnterminatedStartTag, 0),
         ] {
             let allocator = Allocator::default();
             let diagnostic = Parser::new(&allocator, source, dialect).parse().unwrap_err();

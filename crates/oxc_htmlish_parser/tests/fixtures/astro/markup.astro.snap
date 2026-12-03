@@ -101,3 +101,12 @@ Root sfc=false
   Element [632..633] "b" Html end_tag=[635..639] "</b>"
     Text [634..635] "t" (-|-) content=[634..635] "t"
   Text [639..640] "\n" (nl|nl)
+  Element [648..649] "p" Html self_closing no_end_tag span_end=651
+  Text [651..652] "\n" (nl|nl)
+  Element [658..659] "p" Html self_closing no_end_tag span_end=661
+  Text [661..662] "\n" (nl|nl)
+  Element [663..664] "p" Html end_tag=[666..679] "</ /* c */ p>"
+    Text [665..666] "x" (-|-) content=[665..666] "x"
+  Element [680..681] "p" Html end_tag=[683..692] "<// c\n/p>"
+    Text [682..683] "x" (-|-) content=[682..683] "x"
+  Text [692..693] "\n" (nl|nl)

@@ -74,3 +74,15 @@ Root sfc=false
   Element [390..391] "p" Html end_tag=[395..399] "</p>"
     AstroExpression [392..395] "{z}" code=[393..394] "z"
   Text [399..400] "\n" (nl|nl)
+  AstroExpression [400..410] "{\n  <a/>\n}" code=[401..409] "\n  <a/>\n" markup
+    AstroChunk [404..408] "<a/>"
+      Element [405..406] "a" Html self_closing no_end_tag span_end=408
+  Text [410..411] "\n" (nl|nl)
+  AstroExpression [411..417] "{1<<n}" code=[412..416] "1<<n"
+  AstroExpression [417..425] "{a << b}" code=[418..424] "a << b"
+  Text [425..426] "\n" (nl|nl)
+  Element [427..431] "math" MathMl raw end_tag=[442..449] "</math>"
+    @[432..438] "is:raw"
+    Text [439..442] "{a}" (-|-) content=[439..442] "{a}"
+  AstroExpression [449..452] "{b}" code=[450..451] "b"
+  Text [452..453] "\n" (nl|nl)

@@ -162,7 +162,8 @@ impl Builder<'_> {
         self.nodes[self.parent().index()].last_child.is_some_and(|last| {
             let node = &self.nodes[last.index()];
             node.span.end as usize == self.pos
-                && matches!(&node.kind, NodeKind::Element(el) if el.key == "math" && el.end_tag.is_some())
+                && matches!(&node.kind, NodeKind::Element(el)
+                    if el.key == "math" && el.end_tag.is_some() && el.content == Content::Normal)
         })
     }
 

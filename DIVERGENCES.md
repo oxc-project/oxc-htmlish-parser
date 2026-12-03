@@ -19,7 +19,8 @@ The keeps that were weighed close the file.
 ### Name characters
 
 Ours: `<` and `=` are part of tag names, attribute names and Vue directive arguments, as in the HTML tokenizer (quotes too, in tag names):
-`<p=e>` is an element named `p=e`, `<a<C />` one named `a<C`, and `<div <span>` a `div` with an attribute named `<span`.
+`<p=e>` is an element named `p=e`, `<a<C />` one named `a<C`, and `<div <span>` a `div` with an attribute named `<span`;
+but in Astro, where a `<` after a tag name starts its type arguments (`<C<T>>`, `<C <T>>`), as its compiler reads it.
 `angular-html-parser` reports these (or splits off an attribute without a name), and Vue a `<` in a plain attribute name.
 Angular's compiler ends a tag name at `= < ' "` too, reading the rest as attributes or text (`<div=a=b>` is a `div`), or reports it;
 printed as written, the name reads to Angular as it did.
@@ -489,13 +490,25 @@ A by-product of stepping over the `>` with the JS lexer; withastro/oxc#13 would 
 
 Ours: an error: an end tag no open element takes (`<p>a</p></p><b>after</b>`), an unterminated comment, a `}` no expression takes (`a}`).
 Astro's compiler drops the rest of the component after the end tag, without an error,
-an unterminated comment through its first `>` and the text after it, or to the end, and a `}` with the text after it up to the next `<` (`a}b` drops `}b`).
+an unterminated comment through its first `>` and the text after it, or to the end, a `}` with the text after it up to the next `<` (`a}b` drops `}b`),
+and a JS comment between an expression's sibling chunks, which ours reads as JS, the next sibling with it (`{a && <p/> /* c */ <b/>}`).
 By-products: the root has no check for an end tag no element takes, and the comment's and the `}`'s recovery leave the text after them to the root's;
+the JS comment it means, as JS trivia (kept in its `comments`).
 withastro/oxc#13 would report the end tag and read the `}` as text.
 Reading so would drop the source from the output.
 `dialects.ts` reads a drop as the compiler's error, but a void element's end tag and the text after `<script/>`.
 `decided by: 4 (the shared reading; the compiler's would drop source)`
 `fixture: astro/stray-end-tag.astro`, `fixture: astro/unterminated-comment.astro`, `fixture: astro/stray-brace.astro`
+
+### What the JS lexer cannot tell
+
+Ours: an error where the expression lexer reads a token as its compiler's parser does not:
+a `/` after a block's `}` is a division (`{(() => { if (a) {} /x}/.test(s) })()}`),
+a `<` in a type is markup (`{xs.map((f: <T>(x: T) => T) => <p/>)}`), and a keyword is one where it names a variable (`{of < b}`).
+Astro's compiler parses the JS, which tells them apart.
+No real file seen holds them, and reading them needs a JS parser.
+`decided by: 3, cost`
+`fixture: astro/lexer-gaps.astro`
 
 ### Quotes and slashes in start tags
 
@@ -527,6 +540,26 @@ Astro's compiler drops it; printed as written, the output drops it again.
 `dialects.ts` drops it from our signature.
 `decided by: representation`
 `fixture: astro/attribute-expressions.astro`
+
+### A start-tag comment's trailing whitespace
+
+Ours: a `//` start-tag comment leaves out the whitespace before its line break, as in Angular (`<a // c  ⏎>`):
+one span rule for `StartTagComment::Line` in every dialect.
+Astro's compiler keeps it in the comment's span; printed, the comment reads to Astro as it did.
+`dialects.ts` trims it from the oracle's signature.
+`decided by: representation`
+`fixture: astro/start-tags.astro`
+
+### Type arguments its TypeScript parser recovers from
+
+Ours: type arguments end at the first `>` that closes their `<`, outside strings, comments and `=>`;
+an invalid type a `>` ends early leaves the rest of the tag, which may be an error (`<C<(a: T) > U>/>`).
+Astro's compiler reads them with its TypeScript parser, whose recovery reads on past such a `>` (`C` with `<(a: T) > U>`).
+A by-product of that parser, which takes the `>` as a function type's `=>`: upstream oxc fixed it (oxc-project/oxc#26529), and the compiler reads them as ours once its fork takes the fix.
+No valid template holds them, and reading them so needs a TypeScript parser.
+`decided by: 3, cost`
+`fixture: astro/invalid-type-arguments.astro`
+`runner: invalid type arguments`
 
 ### Raw text end tag with a slash or less-than sign
 

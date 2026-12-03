@@ -111,10 +111,16 @@ impl<'a> Builder<'a> {
         valid
     }
 
-    pub(super) fn start_tag(&mut self) -> PResult<()> {
+    /// The start tag at `pos`, its name at `name_start`: right after the `<`, but in Astro's JSX (`< p>`).
+    pub(super) fn start_tag(&mut self, name_start: usize) -> PResult<()> {
         let start = self.pos;
-        let name_end = self.tag_name_end(start + 1);
-        let name = span(start + 1, name_end);
+        // Astro's compiler ends a name at `<`, where type arguments start (`<C<T>>`)
+        let name_end = if self.rules.astro {
+            self.until_ws_or(name_start, |b| matches!(b, b'>' | b'/' | b'<'))
+        } else {
+            self.tag_name_end(name_start)
+        };
+        let name = span(name_start, name_end);
         let name_str = name.slice(self.source);
         if self.at_sfc_root() && name_str.eq_ignore_ascii_case("html") {
             return Err(Stop::Html);
@@ -124,6 +130,15 @@ impl<'a> Builder<'a> {
         let detached = self.nodes.len();
         let mut attributes = ArenaVec::new_in(&self.allocator);
         let mut at = self.skip_ws(name_end);
+        // Astro: the name as written runs through its type arguments (`C<T>`)
+        let mut written = name;
+        if self.rules.astro && self.byte(at) == Some(b'<') {
+            let Some(end) = self.type_arguments_end(at) else {
+                return error(DiagnosticKind::UnterminatedStartTag, span(start, self.bytes.len()));
+            };
+            written = span(name_start, end);
+            at = self.skip_ws(end);
+        }
         let self_closing = loop {
             match self.byte(at) {
                 None => return error(DiagnosticKind::UnterminatedStartTag, span(start, at)),
@@ -136,7 +151,8 @@ impl<'a> Builder<'a> {
                     break true;
                 }
                 Some(b'/')
-                    if self.rules.angular && matches!(self.byte(at + 1), Some(b'/' | b'*')) =>
+                    if (self.rules.angular || self.rules.astro)
+                        && matches!(self.byte(at + 1), Some(b'/' | b'*')) =>
                 {
                     let comment = self.start_tag_comment(start, at)?;
                     at = self.skip_ws(comment.name.end as usize);
@@ -269,7 +285,7 @@ impl<'a> Builder<'a> {
 
         let tag_span = span(start, at);
         let element = Element {
-            name,
+            name: written,
             key,
             namespace,
             attributes,
@@ -325,6 +341,32 @@ impl<'a> Builder<'a> {
             }
             Content::Escapable => self.raw_text(tag_span, local, true, false),
         }
+    }
+
+    /// Angular and Astro: a comment where an attribute could start in the start tag at `tag_start`, `at` at its `/`:
+    /// `//` up to the line break, which it may run past the `>` to (`<div a // c>`), its trailing whitespace left out;
+    /// `/*` through `*/`.
+    fn start_tag_comment(&self, tag_start: usize, at: usize) -> PResult<Attribute<'a>> {
+        let line = self.bytes[at + 1] == b'/';
+        let end = if line {
+            let rest = &self.bytes[at + 2..];
+            let line_end = at + 2 + memchr2(b'\n', b'\r', rest).unwrap_or(rest.len());
+            self.trimmed(at, line_end).end as usize
+        } else {
+            let Some(close) = self.find(at + 2, self.bytes.len(), b"*/") else {
+                return error(
+                    DiagnosticKind::UnterminatedStartTag,
+                    span(tag_start, self.bytes.len()),
+                );
+            };
+            close + 2
+        };
+        let kind = if line { StartTagComment::Line } else { StartTagComment::Block };
+        Ok(Attribute {
+            name: span(at, end),
+            value: None,
+            kind: AttributeKind::StartTagComment(kind),
+        })
     }
 
     fn attribute(&mut self, start: usize) -> PResult<Attribute<'a>> {

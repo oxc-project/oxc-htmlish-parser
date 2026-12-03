@@ -78,6 +78,11 @@ const ASTRO_TOKENS = [
   "{a && <日本>x</日本>}", "{a && <p>it's</p>}", "{a && <p>{\"}\"}</p>}", "{a && <style>{</style>}", "{a && <p is:raw>{</p>}",
   "<a b={c}>", "<a {c}>", "<a {...c}>", "<a {{a: 1}}>", "<a b={<p/> && x}>", "<a b={<p/> <q/>}>", "<a b=`x${y}`>", "<a b=`x${<p/>}`>",
   "<a b={`}`}>", "<a b={a > b}>", "<a b=\"{c}\">", "<a b={c}d>", "<a b = {c}>",
+  // Fragments, start-tag comments, type arguments, JSX's `< p>`
+  "<>", "</>", "<>x</>", "{a && <>x</>}", "{<>x</> y}", "{a && < >x</>}",
+  "<a // c\n b>", "<a /* c */ b>", "<a b/* c */>", "<a /* c */>", "<a {/* c */}>", "<a // c>",
+  "<C<T>>", "<C<T> a>", "<C <T>/>", "<C<{a: 1}>/>", "<C<(a: T) => U>/>", "<C<\"a>b\">/>", "<C<T // >\n>",
+  "{a && < p/>}", "{< p>x</ p>}", "{a && </* c */p/>}", "{a && < !-- c -->}",
 ];
 
 const ANGULAR_TOKENS = [
@@ -528,14 +533,20 @@ function markupIn(n: any): any[] {
   return found.sort((a, b) => a.start - b.start);
 }
 
+/** The fragment the compiler wraps an expression's sibling chunks in: its opening is zero-width. */
+const isSynthetic = (m: any) => m.type === "JSXFragment" && m.openingFragment.start === m.openingFragment.end;
+
 /** Astro's compiler, its frontmatter first (and the text before its fence, which it ignores). */
+
 function astroOracle(source: string): Sig {
   const { ast, diagnostics } = parseAstro(source);
   const error = diagnostics.find((d: any) => d.severity === "error");
   if (error) return `error: ${error.text}`;
   const slice = (n: any) => source.slice(n.start, n.end);
-  // The namespace, which a dropped line break after `pre`'s start tag is HTML's in
-  const nodes = (list: any[], ns = "html"): unknown[][] => list.map((n) => node(n, ns));
+  // The namespace, which a dropped line break after `pre`'s start tag is HTML's in;
+  // without the empty text it holds a script that is no `AstroScript` in (`<script type="application/json" set:html={a}></script>`)
+  const nodes = (list: any[], ns = "html"): unknown[][] =>
+    list.filter((n) => !(n.type === "JSXText" && n.start === n.end)).map((n) => node(n, ns));
   function node(n: any, ns: string): unknown[] {
     switch (n.type) {
       case "JSXElement": {
@@ -543,7 +554,7 @@ function astroOracle(source: string): Sig {
         const name = slice(o.name);
         const own = name === "svg" ? "svg" : name === "math" ? "math" : ns;
         const inner = own === "svg" && name === "foreignObject" ? "html" : own;
-        const attrs = o.attributes.map((a: any) =>
+        const attr = (a: any) =>
           a.type === "JSXSpreadAttribute"
             ? [null, expression(a, ns)]
             : a.value?.type === "JSXExpressionContainer"
@@ -551,19 +562,36 @@ function astroOracle(source: string): Sig {
                 source[a.start] === "{"
                 ? [null, expression(a.value, ns, a.start, a.end)]
                 : [slice(a.name), expression(a.value, ns)]
-              : [slice(a.name), a.value === null ? null : stripQuotes(slice(a.value))],
+              : [slice(a.name), a.value === null ? null : stripQuotes(slice(a.value))];
+        // Its start-tag comments, among the attributes as written; not those of an attribute's expression without JS it drops (`{/* c */}`)
+        const inBraces = (c: any) =>
+          source.slice(o.name.end, c.start).replace(JS_COMMENTS, "").trimEnd().endsWith("{");
+        const comments = ast.comments.filter(
+          (c: any) =>
+            (o.typeArguments ?? o.name).end <= c.start &&
+            c.end <= o.end &&
+            !o.attributes.some((a: any) => a.start <= c.start && c.end <= a.end) &&
+            !inBraces(c),
         );
+        const attrs = [
+          ...o.attributes.map((a: any) => [a.start, attr(a)]),
+          ...comments.map((c: any) => [c.start, ["comment", slice(c).replace(/[ \t\n\f\r]+$/, "")]]),
+        ]
+          .sort((a, b) => a[0] - b[0])
+          .map((a) => a[1]);
         // A script's content is one node spanning the element
         const script = n.children[0]?.type === "AstroScript";
         const content = script && n.closingElement ? source.slice(o.end, n.closingElement.start) : "";
         const children = script ? (content ? [["t", content]] : []) : nodes(n.children, inner);
-        // It reads a void element as self-closing, `/>` written or not
-        const selfClosing = slice(o).endsWith("/>");
+        // It reads a void element as self-closing, `/>` written or not; a start-tag comment may end in `/` (`<a /* c */>`)
+        const selfClosing = o.selfClosing && slice(o).endsWith("/>");
         const lf = own === "html" && IGNORES_FIRST_LF.has(name) && !selfClosing && leadingLf(children);
         let flags = selfClosing ? "/" : "";
         if (n.closingElement) flags += "e";
         if (lf) flags += "lf";
-        return ["el", name, flags, attrs, children];
+        // Ours the name through its type arguments (`C<T>`)
+        const written = o.typeArguments ? source.slice(o.name.start, o.typeArguments.end) : name;
+        return ["el", written, flags, attrs, children];
       }
       case "JSXText":
         return ["t", slice(n)];
@@ -573,9 +601,9 @@ function astroOracle(source: string): Sig {
         return ["d", slice(n)];
       case "JSXExpressionContainer":
         return expression(n, ns);
-      // Not parsed yet (`pending`)
+      // Ours an element without a name
       case "JSXFragment":
-        return ["fragment", slice(n)];
+        return ["el", "", "e", [], nodes(n.children, ns)];
       default:
         throw new UnknownNode(`unexpected node ${n.type}`);
     }
@@ -594,7 +622,7 @@ function astroOracle(source: string): Sig {
     let code = "";
     let at = from;
     const chunks = found.map((m) => {
-      const synthetic = m.type === "JSXFragment" && m.openingFragment.start === m.openingFragment.end;
+      const synthetic = isSynthetic(m);
       const [chunkStart, chunkEnd] = synthetic ? [m.children[0].start, m.children.at(-1).end] : [m.start, m.end];
       code += source.slice(at, chunkStart) + "\0";
       at = chunkEnd;
@@ -627,13 +655,21 @@ function astroOracle(source: string): Sig {
       if (gap && !quirk(gap, prev)) return gap;
       // An end tag it makes up for an unterminated `is:raw` (`<C is:raw>a`)
       if (n.closingElement && !slice(n.closingElement).startsWith("</")) return slice(n);
-      const inner = n.type === "JSXElement" && n.closingElement && n.children[0]?.type !== "AstroScript";
-      const gapInside = inner && dropped(n.children, n.openingElement.end, n.closingElement.start);
+      const inner =
+        n.type === "JSXFragment"
+          ? [n.openingFragment.end, n.closingFragment.start]
+          : n.type === "JSXElement" && n.closingElement && n.children[0]?.type !== "AstroScript"
+            ? [n.openingElement.end, n.closingElement.start]
+            : undefined;
+      const gapInside = inner && dropped(n.children, inner[0], inner[1]);
       if (gapInside) return gapInside;
       // An expression's markup: its elements' content, and all up to the `}` of markup alone (`{<a/> b}`)
       for (const m of n.type === "JSXExpressionContainer" ? markupIn(n) : []) {
-        const list = m.type === "JSXFragment" ? m.children : [m];
-        const to = m === n.expression && m.type === "JSXFragment" ? n.end - 1 : list.at(-1)?.end;
+        const synthetic = isSynthetic(m);
+        const list = synthetic ? m.children : [m];
+        // ... but whitespace before the `}`, which is code
+        const end = list.at(-1)?.end;
+        const to = m === n.expression && synthetic && source.slice(end, n.end - 1).trim() ? n.end - 1 : end;
         const gapIn = list.length > 0 && dropped(list, list[0].start, to);
         if (gapIn) return gapIn;
       }
@@ -653,7 +689,7 @@ function astroOracle(source: string): Sig {
  */
 function astroShape(nodes: any[]): any[] {
   const empty = ([name, value]: any[]) =>
-    name === null && value[0] === "{" && value[1].replace(/\/\*[^]*?\*\/|\/\/[^\n]*/g, "").trim() === "";
+    name === null && value[0] === "{" && value[1].replace(JS_COMMENTS, "").trim() === "";
   return nodes.map((n) => {
     switch (n[0]) {
       case "bc":
@@ -765,6 +801,7 @@ function mapNodes(nodes: any[], f: (nodes: any[]) => any[]): any[] {
     if (n[0] === "el") n[4] = mapNodes(n[4], f);
     if (n[0] === "b") n[3] = mapNodes(n[3], f);
     if (n[0] === "icu") for (const c of n[3]) c[2] = mapNodes(c[2], f);
+    if (n[0] === "{") n[2] = n[2].map((chunk: any[]) => mapNodes(chunk, f));
   }
   return f(nodes);
 }
@@ -794,6 +831,10 @@ const PUNCTUATION_IN_TAG_NAME = /<[a-zA-Z][^\s/>]*["'<=]/;
 /** A start tag, up to any point outside its quoted values: a shape after it is in the tag, not in text or a quoted value. */
 const TAG_BODY = `(?:[^<>"']|"[^"]*"|'[^']*')*?`;
 const IN_START_TAG = `<[a-zA-Z]${TAG_BODY}`;
+// JS comments, which an Astro expression without JS holds alone (`{/* c */}`)
+const JS_COMMENTS = /\/\*[^]*?\*\/|\/\/[^\n]*/g;
+/** ... in Astro, past its type arguments (`<C<T>`, unnested). */
+const ASTRO_START_TAG = `<[a-zA-Z][\\w$.:-]*(?:\\s*<(?:[^<>"']|"[^"]*"|'[^']*')*>)?${TAG_BODY}`;
 
 interface DialectSpec {
   tokens: readonly string[];
@@ -1002,26 +1043,23 @@ export const DIALECTS: Record<string, DialectSpec> = {
       // Astro drops a void element's end tag; we keep it in the text.
       "</br>": VOID_END_TAG,
       // It ends a tag name at a character no JSX name holds, reading the rest as an attribute; printed as written, it reads so again.
+      // A tag, up to its `>`: not JS's `<` (`1<<n}`, `i<n;`).
       // ... and an attribute name at a `<`.
-      "punctuation in a name": new RegExp(`<[a-zA-Z][\\w$.:-]*[^\\w$.:\\-\\s/>]|${IN_START_TAG}\\s[^\\s/>="'<]+<`),
+      "punctuation in a name": new RegExp(`<\\s*[a-zA-Z][\\w$.:-]*[^\\w$.:\\-\\s/><][^<>]*>|${IN_START_TAG}\\s[^\\s/>="'<]+<`),
       // We report a quote in an attribute name (DIVERGENCES.md#quotes-in-attribute-names); it reads one as part of it.
-      // A name after whitespace or an expression value, or right after a quoted value
-      "quote in an attribute name": new RegExp(`${IN_START_TAG}(?:[\\s}][^\\s/>="'<]*|(?<=["']))["']`),
+      // A name after whitespace or an expression value, or right after a quoted value; `=` a name of its own before it (`<a ='b'>`)
+      "quote in an attribute name": new RegExp(`${ASTRO_START_TAG}(?:[\\s}]=?[^\\s/>="'<]*|(?<=["'>]))["']`),
       // It drops the text after a `<script/>` up to the next tag.
       "text after <script/>": new RegExp(`<script\\b${TAG_BODY}\\/>[^<]`),
       // We report a `<` or `/` in a raw text element's end tag; it ends the tag there inside an element, at its `>` outside one.
       "< or / in a raw end tag": /<\/(?:script|style)[^>]*[</]/,
-      // We report a `/` no `>` follows in a start tag (DIVERGENCES.md#slash-in-a-start-tag); it reads one as an attribute name or skips it.
-      "slash in a start tag": new RegExp(`${IN_START_TAG}\\/(?!>)`),
+      // We report a `/` no `>` follows in a start tag (DIVERGENCES.md#slash-in-a-start-tag); it reads one before a `=` as an attribute name, and ends a self-closing tag at one before whitespace and a `>`.
+      // A start-tag comment's is no such slash.
+      "slash in a start tag": new RegExp(`${ASTRO_START_TAG}(?<![/*])\\/(?![>/*])`),
+      // We end type arguments at a `>` an invalid type holds (DIVERGENCES.md#type-arguments-its-typescript-parser-recovers-from); its TypeScript parser reads on.
+      "invalid type arguments": /<[a-zA-Z][\w$.:-]*\s*<[^<>]*\)\s*>/,
       // We report a raw text element without its end tag; in an element, it reads it empty and the markup after it as markup, or reports text after it.
       "raw text without its end tag": /<(script|style)\b[^>]*>(?![^]*<\/\1)/,
-    },
-    pending: {
-      // The compiler reads `< p>` as markup in an expression, as JSX does; we report it.
-      "whitespace after < in an expression": /(?:[^\w\s)\]}"'`]|\breturn)\s*<\s+[\w$]/,
-      "start-tag comment": new RegExp(`${IN_START_TAG}\\s/[/*]`),
-      "fragment": /<\/?>/,
-      "type arguments": /<[A-Za-z][\w.:-]*</,
     },
   },
 };

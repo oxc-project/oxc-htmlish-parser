@@ -3,10 +3,10 @@
 //! or `"invariant: …"` when the AST breaks one (`tests/check`).
 //! The subprocess bridge for `tasks/differential/run.ts`, which builds the same shape from the oracle.
 //!
-//! - element: `["el", name, flags, attrs, children]`, flags from `/` (written `/>`), `e` (end tag), `lf` (ignored first line break)
+//! - element: `["el", name, flags, attrs, children]`, the name with Astro's type arguments (`C<T>`), flags from `/` (written `/>`), `e` (end tag), `lf` (ignored first line break)
 //! - attribute: `[name, value | null]`, plus `dir, arg | null, dynamic, modifiers, for` for a Vue directive,
 //!   `for` being `[value, key, index, source]` (each `null` when missing) or `null`;
-//!   `["comment", raw]` for an Angular start-tag comment; an Angular value's `{{ }}` expressions follow it when it has any,
+//!   `["comment", raw]` for a start-tag comment; an Angular value's `{{ }}` expressions follow it when it has any,
 //!   and a `*x` value's `["tb", bindings | null]`, each `["e", key, expression]`, `["l", name, value]` or `["a", key, alias]`
 //! - `["t" | "i" | "d" | "x", raw]`: text, interpolation, doctype, CDATA
 //! - `["c", content]`: comment, without its delimiters; `["bc", content, opening]` a bogus one (`<!x>`, `<?x>`, `</ x>`)
@@ -311,7 +311,7 @@ fn element(source: &str, root: &Root<'_>, id: NodeId, el: &Element<'_>) -> Value
                     json!([name, value, ["ex", e.as_deref().map(|e| expression(source, e))]])
                 }
                 AttributeKind::Plain | AttributeKind::Angular(_) => json!([name, value]),
-                AttributeKind::AngularComment(_) => json!(["comment", name]),
+                AttributeKind::StartTagComment(_) => json!(["comment", name]),
                 AttributeKind::Vue(d) => {
                     let shorthand = d.name.slice(source);
                     let dir = match shorthand {

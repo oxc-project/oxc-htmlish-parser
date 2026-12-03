@@ -1,7 +1,7 @@
 # AGENTS.md - AI Assistant Guide for oxc-htmlish-parser
 
 A loose, span-faithful parser for htmlish (HTML, Vue, Angular, Svelte, and Astro), producing a typed AST.
-Svelte is not parsed yet, nor Astro's fragments (`<>`), start-tag comments, component type arguments and `< name` in an expression.
+Svelte is not parsed yet.
 It is the parsing layer for oxc's htmlish formatter (`oxc_formatter_htmlish`).
 
 ## The one rule

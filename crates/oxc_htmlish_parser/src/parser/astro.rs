@@ -25,7 +25,7 @@ use super::*;
 pub(super) enum Chunk {
     /// Anything but whitespace and a sibling after one: JS follows.
     Js,
-    /// The expression's `}` ([`AstroExpression::markup`]).
+    /// The expression's `}`, the whitespace before it aside ([`AstroExpression::markup`]).
     Markup,
 }
 
@@ -59,8 +59,14 @@ impl Builder<'_> {
             self.push(kind, span(open, open))
         };
         let first = self.skip_js_trivia(open + 1);
-        let markup = !attribute && self.at_chunk_start(first);
-        let close = if markup { self.chunk(id, first, Chunk::Markup)? } else { self.js(id, open)? };
+        let markup = !attribute && self.chunk_name(first).is_some();
+        let close = if markup {
+            // Past the whitespace after the chunk, which is code
+            let end = self.chunk(id, first, Chunk::Markup)?;
+            self.skip_ws(end)
+        } else {
+            self.js(id, open)?
+        };
         let code =
             if self.bytes[open] == b'`' { span(open, close + 1) } else { span(open + 1, close) };
         let node = &mut self.nodes[id.index()];
@@ -85,7 +91,9 @@ impl Builder<'_> {
         let mut i = open + 1;
         loop {
             if templates.last() == Some(&0) {
-                let Some(k) = memchr3(b'`', b'\\', b'$', &bytes[i..]) else {
+                // A `\\` escapes the last byte, if any
+                let Some(k) = bytes.get(i..).and_then(|rest| memchr3(b'`', b'\\', b'$', rest))
+                else {
                     return unterminated();
                 };
                 i += k;
@@ -158,10 +166,12 @@ impl Builder<'_> {
                     i = end;
                     operand = false;
                 }
-                b'<' if operand && next == Some(b'>') => {
-                    return error(DiagnosticKind::AstroFragment, span(i, i + 2));
+                // A shift, JSX's `< p` aside (`1<<n`)
+                b'<' if next == Some(b'<') => {
+                    operand = true;
+                    i += 2;
                 }
-                b'<' if operand && self.at_chunk_start(i) => {
+                b'<' if operand && self.chunk_name(i).is_some() => {
                     i = self.chunk(expression, i, Chunk::Js)?;
                     operand = false;
                 }
@@ -169,6 +179,8 @@ impl Builder<'_> {
                     operand = false;
                     i += 1;
                 }
+                // TypeScript's non-null assertion (`a!`)
+                b'!' if !operand && next != Some(b'=') => i += 1,
                 b'+' | b'-' if next == Some(b) => {
                     // Postfix, more often than not
                     operand = false;
@@ -207,7 +219,7 @@ impl Builder<'_> {
     }
 
     /// Past the whitespace and JS comments at `at`.
-    fn skip_js_trivia(&self, mut at: usize) -> usize {
+    pub(super) fn skip_js_trivia(&self, mut at: usize) -> usize {
         loop {
             at = self.skip_ws(at);
             match self.comment_end(at) {
@@ -217,24 +229,63 @@ impl Builder<'_> {
         }
     }
 
-    /// `<` at `at` starts markup where an operand goes: a name (one JS starts an identifier with, as its compiler reads it,
-    /// `<日本>` too) or a comment; not type parameters (`<T,>`, `<T extends U>`).
-    fn at_chunk_start(&self, at: usize) -> bool {
+    /// Where the type arguments at `at` (`<`) end, past their `>`: angle brackets nested,
+    /// outside strings, comments and `=>` (`<C<(a: T) => U>>`).
+    /// A template literal type's `${}` holding a backtick ends it early, which no real file has been seen to hold.
+    pub(super) fn type_arguments_end(&self, at: usize) -> Option<usize> {
+        let bytes = self.bytes;
+        let mut depth = 0u32;
+        let mut i = at;
+        while let Some(&b) = bytes.get(i) {
+            match b {
+                b'<' => depth += 1,
+                b'>' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(i + 1);
+                    }
+                }
+                b'=' if bytes.get(i + 1) == Some(&b'>') => i += 1,
+                b'\'' | b'"' | b'`' => loop {
+                    i += 1;
+                    match *bytes.get(i)? {
+                        b'\\' => i += 1,
+                        c if c == b => break,
+                        _ => {}
+                    }
+                },
+                b'/' if let Some(end) = self.comment_end(i) => {
+                    i = end;
+                    continue;
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        None
+    }
+
+    /// Where the name starts when `<` at `at` starts markup where an operand goes: a name (one JS starts an identifier with,
+    /// as its compiler reads it, `<日本>` too), a fragment, whitespace and JS comments before either (`< p>`, as JSX reads it),
+    /// or a comment; not type parameters (`<T,>`, `<T extends U>`).
+    fn chunk_name(&self, at: usize) -> Option<usize> {
         let bytes = self.bytes;
         if bytes.get(at) != Some(&b'<') {
-            return false;
+            return None;
         }
-        let name = at + 1;
-        match bytes.get(name) {
-            Some(&b) if is_js_identifier_start(b) => {
+        let name = self.skip_js_trivia(at + 1);
+        let chunk = match *bytes.get(name)? {
+            b if is_js_identifier_start(b) => {
                 let after = self.skip_ws(self.skip(name, is_js_identifier_part));
                 !(bytes.get(after) == Some(&b',')
                     || (bytes[after..].starts_with(b"extends")
                         && bytes.get(after + 7).is_some_and(u8::is_ascii_whitespace)))
             }
-            Some(b'!') => bytes[name..].starts_with(b"!--"),
+            b'>' => true,
+            b'!' => name == at + 1 && bytes[name..].starts_with(b"!--"),
             _ => false,
-        }
+        };
+        chunk.then_some(name)
     }
 
     /// The chunk at `start` (at a `<`) as a child of `expression`, read up to where `end` says it ends, which is returned.
@@ -256,22 +307,23 @@ impl Builder<'_> {
                     // Whitespace, then a sibling; JS otherwise
                     Chunk::Js if self.pos > start => {
                         let next = self.skip_ws(self.pos);
-                        if !self.at_chunk_start(next) {
+                        if self.chunk_name(next).is_none() {
                             return Ok(self.pos);
                         }
                         self.push_text(self.pos, next);
                         self.pos = next;
                     }
-                    Chunk::Markup if self.byte(self.pos) == Some(b'}') => return Ok(self.pos),
+                    // The `}`, the whitespace before it code
+                    Chunk::Markup if self.byte(self.skip_ws(self.pos)) == Some(b'}') => {
+                        return Ok(self.pos);
+                    }
                     _ => {}
                 }
-                // A name markup does not start but JS does
-                if end == Chunk::Js
-                    && self
-                        .byte(self.pos + 1)
-                        .is_some_and(|b| b >= 0x80 || matches!(b, b'_' | b'$'))
+                // A tag markup does not start but JSX does (`<日本>`, `< p>`)
+                if let Some(name) = self.chunk_name(self.pos)
+                    && !self.at_markup(self.pos)
                 {
-                    self.start_tag()?;
+                    self.start_tag(name)?;
                     continue;
                 }
             }

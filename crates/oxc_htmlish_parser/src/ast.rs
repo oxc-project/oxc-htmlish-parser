@@ -107,7 +107,8 @@ pub enum NodeKind<'a> {
     EndTag(ArenaBox<'a, EndTag>),
     /// Astro's frontmatter, `---` through `---`: the first node, but for the text before it (which its compiler ignores).
     AstroFrontmatter(AstroFrontmatter),
-    /// An Astro expression, `{` through `}` (an attribute's, its value or the attribute: [`AttributeKind::AstroExpression`]);
+    /// An Astro expression, `{` through `}`, or a template literal value's backtick through backtick
+    /// (an attribute's, its value or the attribute: [`AttributeKind::AstroExpression`]);
     /// its markup chunks are the node's children ([`NodeKind::AstroChunk`]).
     AstroExpression(AstroExpression),
     /// Markup in an [`NodeKind::AstroExpression`]: an element, or siblings with only whitespace and comments between
@@ -117,13 +118,17 @@ pub enum NodeKind<'a> {
 
 #[derive(Debug)]
 pub struct Element<'a> {
-    /// The tag name as written.
+    /// The tag name as written; empty for an Astro fragment (`<>` … `</>`), at its `>`
+    /// (JSX's whitespace and comments may come before a name: `< p>`, `</* c */p>`; the `<` is [`Element::start_tag`]'s start,
+    /// and those comments are in no node: the source between holds them).
+    /// In Astro through the TypeScript type arguments after it (`C<T>` of `<C<T>>`, `C <T>` of `<C <T>>`),
+    /// which [`Element::key`] goes without: the bare name ends `key.len()` bytes after the start.
     pub name: Span,
-    /// The name the tag table is keyed by: lowercased in HTML and Angular, as written in a Vue SFC;
-    /// in Angular without its namespace prefix (`svg:rect` is `rect`).
+    /// The name the tag table is keyed by: lowercased in HTML and Angular, as written in a Vue SFC and in Astro
+    /// (without its type arguments); in Angular without its namespace prefix (`svg:rect` is `rect`).
     pub key: &'a str,
     pub namespace: Namespace,
-    /// In order, Angular's start-tag comments among them ([`AttributeKind::AngularComment`]).
+    /// In order, Angular's and Astro's start-tag comments among them ([`AttributeKind::StartTagComment`]).
     pub attributes: ArenaVec<'a, Attribute<'a>>,
     /// `<name …>`, including the `/>` when written; in a Vue SFC, a start tag a `</` ends has no `>` (`<C a="b"</C>`).
     pub start_tag: Span,
@@ -147,7 +152,7 @@ pub struct Element<'a> {
 pub struct EndTag {
     /// `</name>`.
     pub span: Span,
-    /// The name as written, which may differ in case from the start tag's; the `/` of htm's `<//>`.
+    /// The name as written, which may differ in case from the start tag's; the `/` of htm's `<//>`, empty for an Astro fragment's `</>`.
     pub name: Span,
     /// What follows the name before the `>`, trimmed, which HTML ignores (`foo` of `</div foo>`).
     pub ignored: Option<Span>,
@@ -158,7 +163,7 @@ pub enum Content {
     /// Markup.
     #[default]
     Normal,
-    /// No markup until the end tag: `script`, `style`, a Vue SFC block.
+    /// No markup until the end tag: `script`, `style`, a Vue SFC block, an Astro element with `is:raw`.
     Raw,
     /// No markup until the end tag, but `{{ }}` still splits (Vue, Angular): `textarea`, `title`.
     Escapable,
@@ -210,8 +215,8 @@ pub enum Quote {
 pub enum AttributeKind<'a> {
     Plain,
     Vue(ArenaBox<'a, VueDirective<'a>>),
-    /// An Angular start-tag comment, among the attributes as written: [`Attribute::name`] is all of it, and there is no value.
-    AngularComment(AngularStartTagComment),
+    /// An Angular or Astro start-tag comment, among the attributes as written: [`Attribute::name`] is all of it, and there is no value.
+    StartTagComment(StartTagComment),
     Angular(AngularAttribute<'a>),
     /// An Astro expression: the value's (`a={b}`, ``a=`b` ``), or the attribute's without a name, which [`Attribute::name`] is all of
     /// (`{a}`, `{...a}`, and no value).
@@ -219,9 +224,9 @@ pub enum AttributeKind<'a> {
     AstroExpression(NodeId),
 }
 
-/// The kind of an Angular start-tag comment ([`AttributeKind::AngularComment`]).
+/// The kind of a start-tag comment ([`AttributeKind::StartTagComment`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AngularStartTagComment {
+pub enum StartTagComment {
     /// `//` up to the line break, its trailing whitespace left out (the `>` it runs past is in it: `<div // c>`).
     Line,
     /// `/*` through `*/`.
@@ -647,7 +652,7 @@ pub struct AstroExpression {
     /// the node's chunks are holes in it.
     pub code: Span,
     /// Markup up to the `}`, as Astro's compiler reads a `{` whitespace, JS comments and `<` follow where children go:
-    /// `{<a/> && b}` is an `a` and the text ` && b`, one chunk, what is before it in `code`.
+    /// `{<a/> && b}` is an `a` and the text ` && b`, one chunk; what is before it, and the whitespace after it, in `code`.
     pub markup: bool,
 }
 

@@ -1,0 +1,24 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root sfc=false
+  Element [1..4] "div" Html end_tag=[31..37] "</div>"
+    @[5..9] "// c" comment(Line)
+    @[14..15] "a"
+    @[16..23] "/* d */" comment(Block)
+    @[24..25] "b" ={ [27..28] "1" expression
+      AstroExpression [26..29] "{1}" code=[27..28] "1"
+    Text [30..31] "x" (-|-) content=[30..31] "x"
+  Text [37..38] "\n" (nl|nl)
+  Element [39..43] "C<T>" Html key="C" self_closing no_end_tag span_end=47
+    @[44..45] "a"
+  Text [47..48] "\n" (nl|nl)
+  Element [49..69] "List<{ id: number }>" Html key="List" self_closing no_end_tag span_end=116
+    @[70..75] "items" ={ [77..79] "xs" expression
+      AstroExpression [76..80] "{xs}" code=[77..79] "xs"
+    @[81..87] "render" ={ [89..113] "(x) => < li>{x.id}</ li>" expression
+      AstroExpression [88..114] "{(x) => < li>{x.id}</ li>}" code=[89..113] "(x) => < li>{x.id}</ li>"
+        AstroChunk [96..113] "< li>{x.id}</ li>"
+          Element [98..100] "li" Html end_tag=[107..113] "</ li>"
+            AstroExpression [101..107] "{x.id}" code=[102..106] "x.id"
+  Text [116..117] "\n" (nl|nl)

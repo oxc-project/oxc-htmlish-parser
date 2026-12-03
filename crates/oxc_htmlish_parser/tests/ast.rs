@@ -294,7 +294,7 @@ impl Printer<'_, '_> {
         match &attribute.kind {
             AttributeKind::Plain => {}
             AttributeKind::AstroExpression(_) => line.push_str(" expression"),
-            AttributeKind::AngularComment(kind) => write!(line, " comment({kind:?})").unwrap(),
+            AttributeKind::StartTagComment(kind) => write!(line, " comment({kind:?})").unwrap(),
             AttributeKind::Angular(kind) => {
                 let name = match kind {
                     AngularAttribute::Property(..) => "Property",
