@@ -1,7 +1,9 @@
 // The dialects the differential compares: each one's oracle, our signature in its shape,
 // and the shapes DIVERGENCES.md documents, shared by `run.ts` and `probe.ts`.
+// Astro's is its compiler's `parse` (`@astrojs/compiler-rs`), whose errors fail the component.
 // Angular's oracle is its compiler's `HtmlParser`, and its `parseTemplate` for the readings of `@for` and `@if`
 // and of a microsyntax, whose errors fail the template; a block it reports reads as `UNKNOWN`, which matches any of ours.
+import { parse as parseAstro } from "@astrojs/compiler-rs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { HtmlParser, Lexer, ParseLocation, ParseSourceFile, ParseSourceSpan, Parser as ExpressionParser, parseTemplate } from "@angular/compiler";
@@ -56,6 +58,19 @@ const VUE_TOKENS = [
   "<Textarea>{{ t }}<b></Textarea>", "<Style><b>a</b></Style>",
   "<!-- c -->", "{{ a }}", "{{ a<b }}", "{{ '}}' }}", "{{", "}}", "{{ <div> }}",
   "</ div>", "<!-- c --!>", "</br>", "<C :=\"o\" v-bind:=\"p\">", "<title><{{ t }}</title>",
+];
+
+// Braces are expressions (not parsed yet, `pending`) but in MathML
+const ASTRO_TOKENS = [
+  ...TEXT.filter((t) => t !== "{" && t !== "}"),
+  "---", "---\nconst a = '---'; // ---\n---\n",
+  "<div>", "<span>", "<p>", "<li>", "<b>", "<C>", "<Card.Header>", "<my-el>", "<DIV>",
+  "<div/>", "<C />", "<br>", "<br/>", "<br></br>", "<input>", "<input></input>", "<Input>",
+  "<div a=1 b=\"x y\" c='z' d>", "<a href=/>", "<a b=c=d>", "<p is:raw>", "<C is:raw>", "<div\n  a\n>",
+  "<pre>", "<pre>\n", "<textarea>", "<title>", "<noscript>", "<template>",
+  "<script>a < b</script>", "<script>a</scriptx>", "<script/>", "<style>a>b{}</style>", "<style>a</STYLE>b</style>", "<SCRIPT>", "<Style>",
+  "<svg>", "<svg><style>a<b</style></svg>", "<math>", "<math><mi>{x}</mi></math>",
+  "<!-- c -->", "<!-- c --!> d -->", "<!-->a-->", "<!x>", "<?xml version=\"1.0\"?>", "<![CDATA[x]]>", "<!doctype html>", "<div></ div>",
 ];
 
 const ANGULAR_TOKENS = [
@@ -493,6 +508,95 @@ function mergeTexts(nodes: unknown[][], interpolations = false): unknown[][] {
 }
 
 
+/** Astro's compiler, its frontmatter first (and the text before its fence, which it ignores). */
+function astroOracle(source: string): Sig {
+  const { ast, diagnostics } = parseAstro(source);
+  const error = diagnostics.find((d: any) => d.severity === "error");
+  if (error) return `error: ${error.text}`;
+  const slice = (n: any) => source.slice(n.start, n.end);
+  // The namespace, which a dropped line break after `pre`'s start tag is HTML's in
+  const nodes = (list: any[], ns = "html"): unknown[][] => list.map((n) => node(n, ns));
+  function node(n: any, ns: string): unknown[] {
+    switch (n.type) {
+      case "JSXElement": {
+        const o = n.openingElement;
+        const name = slice(o.name);
+        const own = name === "svg" ? "svg" : name === "math" ? "math" : ns;
+        const inner = own === "svg" && name === "foreignObject" ? "html" : own;
+        const attrs = o.attributes.map((a: any) =>
+          a.type !== "JSXAttribute"
+            ? ["expression", slice(a)]
+            : [slice(a.name), a.value === null ? null : a.value.type === "Literal" ? stripQuotes(slice(a.value)) : ["expression", slice(a.value)]],
+        );
+        // A script's content is one node spanning the element
+        const script = n.children[0]?.type === "AstroScript";
+        const content = script && n.closingElement ? source.slice(o.end, n.closingElement.start) : "";
+        const children = script ? (content ? [["t", content]] : []) : nodes(n.children, inner);
+        // It reads a void element as self-closing, `/>` written or not
+        const selfClosing = slice(o).endsWith("/>");
+        const lf = own === "html" && IGNORES_FIRST_LF.has(name) && !selfClosing && leadingLf(children);
+        let flags = selfClosing ? "/" : "";
+        if (n.closingElement) flags += "e";
+        if (lf) flags += "lf";
+        return ["el", name, flags, attrs, children];
+      }
+      case "JSXText":
+        return ["t", slice(n)];
+      case "AstroComment":
+        return ["c", slice(n).slice(4, -3)];
+      case "AstroDoctype":
+        return ["d", slice(n)];
+      // Not parsed yet (`pending`)
+      case "JSXExpressionContainer":
+        return ["expression", slice(n)];
+      case "JSXFragment":
+        return ["fragment", slice(n)];
+      default:
+        throw new UnknownNode(`unexpected node ${n.type}`);
+    }
+  }
+  const head: unknown[][] = [];
+  // Where the body starts: past the frontmatter and a line break after it, which it skips and ours keeps as text
+  let start = 0;
+  if (ast.frontmatter?.end > 0) {
+    const open = source.indexOf("---");
+    if (open > 0) head.push(["t", source.slice(0, open)]);
+    head.push(["fm", source.slice(open + 3, ast.frontmatter.end - 3)]);
+    const lf = /^\r?\n/.exec(source.slice(ast.frontmatter.end))?.[0] ?? "";
+    if (lf) head.push(["t", lf]);
+    start = ast.frontmatter.end + lf.length;
+  }
+  // It drops source silently: the rest of the component after a stray end tag (`</p>`), an unterminated comment
+  // (through its first `>` and the text after it, or to the end): no reading of it, as its norm's output lacks it too.
+  // The drops it reads so again are quirks: a void element's end tag, the text after a `<script/>`.
+  const quirk = (gap: string, prev: any) =>
+    VOID_END_TAGS.test(gap) ||
+    (prev?.type === "JSXElement" && slice(prev.openingElement.name) === "script" && slice(prev).endsWith("/>") && !gap.includes("<"));
+  function dropped(list: any[], from: number, to: number): string | undefined {
+    let at = from;
+    let prev;
+    for (const n of [...list, { start: to, end: to }]) {
+      const gap = source.slice(at, n.start);
+      if (gap && !quirk(gap, prev)) return gap;
+      // An end tag it makes up for an unterminated `is:raw` (`<C is:raw>a`)
+      if (n.closingElement && !slice(n.closingElement).startsWith("</")) return slice(n);
+      const inner = n.type === "JSXElement" && n.closingElement && n.children[0]?.type !== "AstroScript";
+      const gapInside = inner && dropped(n.children, n.openingElement.end, n.closingElement.start);
+      if (gapInside) return gapInside;
+      at = n.end;
+      prev = n;
+    }
+  }
+  const gap = dropped(ast.body, start, source.length);
+  if (gap) return `error: the compiler drops ${JSON.stringify(gap.slice(0, 20))}`;
+  return mapNodes([...head, ...nodes(ast.body)], mergeTexts);
+}
+
+/** Ours in the shape of Astro's AST: it reads a bogus comment `<!` opens and CDATA as doctypes. */
+function astroShape(nodes: any[]): any[] {
+  return nodes.map((n) => (n[0] === "bc" && n[2] === "<!" ? ["d", `<!${n[1]}>`] : n[0] === "x" ? ["d", n[1]] : n));
+}
+
 function vueOracle(source: string): Sig {
   const errors: any[] = [];
   const ast = parseVue(source, {
@@ -617,7 +721,8 @@ const SCRIPT_ESCAPE = /<script\b[^>]*>(?:(?!<\/script)[^])*?<!--(?:(?!-->)[^])*?
 /** A quote, `<` or `=` in a tag name. */
 const PUNCTUATION_IN_TAG_NAME = /<[a-zA-Z][^\s/>]*["'<=]/;
 /** A start tag, up to any point outside its quoted values: a shape after it is in the tag, not in text or a quoted value. */
-const IN_START_TAG = `<[a-zA-Z](?:[^<>"']|"[^"]*"|'[^']*')*?`;
+const TAG_BODY = `(?:[^<>"']|"[^"]*"|'[^']*')*?`;
+const IN_START_TAG = `<[a-zA-Z]${TAG_BODY}`;
 
 interface DialectSpec {
   tokens: readonly string[];
@@ -629,7 +734,7 @@ interface DialectSpec {
   /** Mismatch shapes documented in DIVERGENCES.md (`runner:`), counted instead of failing. */
   quirks: Record<string, Shape>;
   /** Documented shapes whole-tag tokens never form, exempted in mutated inputs and files only (too broad for all). */
-  mutationQuirks: Record<string, Shape>;
+  mutationQuirks?: Record<string, Shape>;
   /** Constructs not parsed yet (AGENTS.md), counted apart from divergences. */
   pending?: Record<string, Shape>;
 }
@@ -734,6 +839,11 @@ function angularShape(nodes: any[]): any[] {
   });
 }
 
+/** A void element's end tag, which Vue and Astro drop. */
+const VOID_END_TAG = new RegExp(`<\\/[ \\t\\n\\f\\r]*(?:${[...VOID].join("|")})[\\s/>]`);
+/** Void elements' end tags, and nothing else. */
+const VOID_END_TAGS = new RegExp(`^(?:${VOID_END_TAG.source}[^>]*>)+$`);
+
 export const DIALECTS: Record<string, DialectSpec> = {
   html: {
     tokens: HTML_TOKENS,
@@ -801,7 +911,7 @@ export const DIALECTS: Record<string, DialectSpec> = {
       // Inside `v-pre`, Vue names `v-bind:` without its colon, and drops its value.
       "directive without argument in v-pre": /\bv-pre\b[^]*\sv-[^\s=>/:]+:(?=[\s=>/])/,
       // Vue drops a void element's end tag; we keep it in the text.
-      "</br>": new RegExp(`<\\/[ \\t\\n\\f\\r]*(?:${[...VOID].join("|")})[\\s/>]`),
+      "</br>": VOID_END_TAG,
     },
     mutationQuirks: {
       // Vue's parser ends a script at its first `</script>`; its compiler reports any script in a template.
@@ -812,7 +922,36 @@ export const DIALECTS: Record<string, DialectSpec> = {
       "bogus comment": /<!(?!--|\[CDATA\[)/i,
     },
   },
+  astro: {
+    tokens: ASTRO_TOKENS,
+    wrap: (body) => body,
+    oracle: astroOracle,
+    normalize: (sig) => mapNodes(sig, (nodes) => mergeTexts(astroShape(nodes))),
+    quirks: {
+      // Astro drops a void element's end tag; we keep it in the text.
+      "</br>": VOID_END_TAG,
+      // It ends a tag name at a character no JSX name holds, reading the rest as an attribute; printed as written, it reads so again.
+      "punctuation in a name": /<[a-zA-Z][\w$.:-]*[^\w$.:\-\s/>]/,
+      // We report a quote in an attribute name (DIVERGENCES.md#quotes-in-attribute-names); it reads one as part of it.
+      "quote in an attribute name": new RegExp(`${IN_START_TAG}\\s[^\\s/>="'<]*["']`),
+      // It drops the text after a `<script/>` up to the next tag.
+      "text after <script/>": new RegExp(`<script\\b${TAG_BODY}\\/>[^<]`),
+      // We report a `<` or `/` in a raw text element's end tag; it ends the tag there inside an element, at its `>` outside one.
+      "< or / in a raw end tag": /<\/(?:script|style)[^>]*[</]/,
+      // We report a `/` no `>` follows in a start tag (DIVERGENCES.md#slash-in-a-start-tag); it reads one as an attribute name or skips it.
+      "slash in a start tag": new RegExp(`${IN_START_TAG}\\/(?!>)`),
+      // We read `<script->` as an element named `script-`; it reads a `script` with an attribute `-`, or reports it.
+      "<script->": /<(?:script|style)-/,
+    },
+    pending: {
+      "expression": /[{}]|=\s*`/,
+      "start-tag comment": new RegExp(`${IN_START_TAG}\\s/[/*]`),
+      "fragment": /<\/?>/,
+      "type arguments": /<[A-Za-z][\w.:-]*</,
+    },
+  },
 };
+
 
 export function ours(dialect: string, inputs: string[]): Sig[] {
   const build = spawnSync("cargo", ["build", "-q", "-p", "sig"], { cwd: ROOT, encoding: "utf8" });

@@ -1,6 +1,6 @@
 //! Text, split at `{{ }}` (and Angular blocks, `@let` and ICU expressions).
 
-use memchr::{memchr2, memrchr};
+use memchr::{memchr2, memchr3, memrchr};
 
 use super::*;
 
@@ -10,11 +10,15 @@ impl Builder<'_> {
     pub(super) fn text(&mut self, limit: usize, markup_ends: bool) -> PResult<()> {
         let interpolate = self.interpolates();
         let angular = self.rules.angular && markup_ends;
+        // Astro's expressions, but in MathML, where its compiler reads braces as text
+        let astro = self.rules.astro && self.context().namespace != Namespace::MathMl;
         let mut start = self.pos;
         while self.pos < limit {
             let haystack = &self.bytes[self.pos..limit];
             let found = if angular {
                 haystack.iter().position(|b| matches!(b, b'<' | b'{' | b'@' | b'}'))
+            } else if astro {
+                memchr3(b'<', b'{', b'}', haystack)
             } else {
                 match (markup_ends, interpolate) {
                     (true, true) => memchr2(b'<', b'{', haystack),
@@ -77,6 +81,9 @@ impl Builder<'_> {
                 b'@' => {
                     self.pos += 1;
                     continue;
+                }
+                b'{' | b'}' if astro => {
+                    return error(DiagnosticKind::AstroExpression, span(self.pos, self.pos + 1));
                 }
                 _ => {}
             }
@@ -207,7 +214,7 @@ impl Interpolation<'_> {
                     angular::character_reference(&bytes[at..]).map(|(char, _)| char)
                 }
                 Dialect::Vue => html_quote_reference(&bytes[at..]),
-                Dialect::Html | Dialect::Xhtml => None,
+                Dialect::Html | Dialect::Xhtml | Dialect::Astro => None,
             };
             matches!(char, Some(b'"' | b'\''))
         })

@@ -16,6 +16,7 @@ use crate::{
 use tags::Tag;
 
 mod angular;
+mod astro;
 mod element;
 mod markup;
 mod tags;
@@ -37,6 +38,11 @@ pub enum Dialect {
     /// Start-tag comments (`//` and `/* */`) sit among the attributes;
     /// binding names, a structural directive's microsyntax and a value's `{{ }}` are read as its compiler reads them.
     Angular,
+    /// An Astro component, as its compiler reads it: a tag name and an end tag match as written, nothing closes implicitly,
+    /// an element its end tag does not close is an error, and `/>` closes any element.
+    /// The frontmatter (`---` … `---`) is the first node; `script`, `style` and an element with `is:raw` hold raw text.
+    /// Expressions (`{…}`) are not parsed yet.
+    Astro,
 }
 
 pub struct Parser<'a> {
@@ -67,7 +73,7 @@ impl<'a> Parser<'a> {
         self
     }
 
-    /// Front matter is not handled here: callers strip it before parsing.
+    /// Front matter is not handled here (callers strip it), but Astro's, which is a node.
     ///
     /// # Errors
     ///
@@ -81,6 +87,7 @@ impl<'a> Parser<'a> {
             Dialect::Xhtml => Rules::XHTML,
             Dialect::Vue => Rules::VUE,
             Dialect::Angular => Rules::ANGULAR,
+            Dialect::Astro => Rules::ASTRO,
         };
         // About one node per 16 bytes: the median of 994 real-world HTML and Angular templates (vscode, mdn-content, ecosystem-ci).
         // Vue SFCs are sparser (a `<script>` is one text node); reserving too much costs less than growing in the arena.
@@ -124,15 +131,26 @@ struct Rules {
     /// `{{ }}` and directive names.
     vue: bool,
     /// A Vue SFC, read by Vue's SFC tokenizer: root elements are SFC blocks (raw text unless `<template>` in HTML);
-    /// a void element's end tag is text, a quote may open an attribute name or sit in a directive name, `</` ends a start tag,
+    /// a quote may open an attribute name or sit in a directive name, `</` ends a start tag,
     /// and RCDATA reads `{{ }}` as that tokenizer does.
     sfc: bool,
     /// `{{ }}` (closed outside quotes), control flow blocks, `@let` and ICU expressions, and Angular's lexer in tags:
-    /// its whitespace (VT, U+000E–U+001F, NBSP), namespace prefixes, `<!-->` read on to `-->`,
-    /// whitespace around a raw text element's end tag name and no script data escapes,
+    /// its whitespace (VT, U+000E–U+001F, NBSP), namespace prefixes,
+    /// whitespace around a raw text element's end tag name,
     /// `=` and a start-tag comment ending an unquoted value, `=` opening a nameless attribute,
     /// a `[` attribute name running while its brackets are open (`[class.[&>svg]:w-4]`), and binding names.
     angular: bool,
+    /// Astro's compiler's reading ([`Dialect::Astro`]): the frontmatter, `{` and `}` (not parsed yet), `is:raw`,
+    /// raw text closed at `</name` with anything after it, its attribute names and values, and `<?` as text.
+    astro: bool,
+    /// A void element's end tag (`</br>`) is text, as Vue and Astro drop it (DIVERGENCES.md#void-element-end-tags).
+    void_end_tag_text: bool,
+    /// `<!-->` and `<!--->` are empty comments, as in the HTML tokenizer;
+    /// otherwise they read on to `-->`, as Angular's and Astro's compilers read them.
+    abrupt_empty_comment: bool,
+    /// A `<script` after `<!--` in a script hides the next `</script>`, as in the HTML tokenizer (DIVERGENCES.md#script-data-escapes);
+    /// otherwise a script ends at its first end tag, as Angular's and Astro's compilers read it.
+    script_escapes: bool,
     /// Whitespace may come before an end tag's name (`</ div>`), as Vue's and Angular's compilers read it;
     /// otherwise `</` and whitespace open a bogus comment, as in the HTML tokenizer.
     end_tag_whitespace: bool,
@@ -151,6 +169,10 @@ impl Rules {
         vue: false,
         sfc: false,
         angular: false,
+        astro: false,
+        void_end_tag_text: false,
+        abrupt_empty_comment: true,
+        script_escapes: true,
         self_close_any: false,
         htm_closing: true,
         end_tag_whitespace: false,
@@ -163,6 +185,10 @@ impl Rules {
         vue: true,
         sfc: true,
         angular: false,
+        astro: false,
+        void_end_tag_text: true,
+        abrupt_empty_comment: true,
+        script_escapes: true,
         self_close_any: true,
         htm_closing: false,
         end_tag_whitespace: true,
@@ -178,6 +204,23 @@ impl Rules {
     const ANGULAR: Self = Self {
         whatwg: false,
         angular: true,
+        abrupt_empty_comment: false,
+        script_escapes: false,
+        self_close_any: true,
+        htm_closing: false,
+        end_tag_whitespace: true,
+        bang_comment_end: false,
+        ..Self::HTML
+    };
+
+    /// `</ div>` closes as in Vue; a comment closes at `-->` only.
+    const ASTRO: Self = Self {
+        html: false,
+        whatwg: false,
+        astro: true,
+        void_end_tag_text: true,
+        abrupt_empty_comment: false,
+        script_escapes: false,
         self_close_any: true,
         htm_closing: false,
         end_tag_whitespace: true,
@@ -348,6 +391,9 @@ impl<'a> Builder<'a> {
     }
 
     fn run(&mut self) -> PResult<()> {
+        if self.rules.astro && self.base_parent == NodeId::DOCUMENT {
+            self.frontmatter();
+        }
         while self.pos < self.bytes.len() {
             // The text stops at markup, or at the end
             if !self.at_markup(self.pos) {
@@ -360,6 +406,11 @@ impl<'a> Builder<'a> {
         }
         while let Some(open) = self.stack.pop() {
             let (kind, start) = match open.braced {
+                // Astro's compiler reports it (`<p>a`)
+                Braced::No if self.rules.astro => (
+                    DiagnosticKind::UnclosedElement,
+                    self.nodes[open.id.index()].span.start as usize,
+                ),
                 Braced::No => {
                     self.close(&open, None, self.bytes.len());
                     continue;
@@ -490,12 +541,15 @@ impl<'a> Builder<'a> {
     }
 
     /// `<` followed by what can start markup; any other `<` is text.
-    /// In a Vue SFC, a void element's end tag (`</br>`) is text too: Vue drops it (DIVERGENCES.md#void-element-end-tags).
+    /// A void element's end tag is text with `void_end_tag_text`, and in Astro `<?`, as its compiler reads it.
     #[inline]
     fn at_markup(&self, at: usize) -> bool {
         is_tag_start(self.bytes, at)
-            && !(self.rules.sfc && self.byte(at + 1) == Some(b'/') && self.at_void_end_tag(at))
+            && !(self.rules.void_end_tag_text
+                && self.byte(at + 1) == Some(b'/')
+                && self.at_void_end_tag(at))
             && !(self.rules.angular && self.at_prefix_without_name(at))
+            && !(self.rules.astro && self.byte(at + 1) == Some(b'?'))
     }
 
     /// The end tag at `at` (`</`) closes a void element.
@@ -533,8 +587,8 @@ impl<'a> Builder<'a> {
     /// `html`: in the HTML namespace, and under no Angular prefix that names none ([`Context::prefixed`]);
     /// `svg_prefixed`: Angular's `svg:` prefix named the namespace.
     fn tag(&self, name: &str, lowercase: &str, html: bool, svg_prefixed: bool) -> Tag {
-        let table = tags::html(lowercase, self.rules.whatwg);
         if self.rules.html {
+            let table = tags::html(lowercase, self.rules.whatwg);
             if html {
                 return table;
             }
@@ -546,15 +600,23 @@ impl<'a> Builder<'a> {
                 if lowercase == "title" && markup { Content::Normal } else { table.content };
             return Tag { content, ..Tag::default() };
         }
-        // Vue: void tags and `pre` by exact name; no implicit closing.
-        // Raw text in HTML only, by a name its tokenizer matches: the first two letters lowercase, the rest in any case
-        // (`<tiTLE>`; `<Title>` is a component).
+        // Vue and Astro: void tags and `pre` by exact name; no implicit closing.
         let exact = tags::html(name, false);
-        let raw_text_name =
-            name.as_bytes().get(..2).is_some_and(|start| start.iter().all(u8::is_ascii_lowercase));
+        let content = if self.rules.astro {
+            // `script` and `style`, raw text in every namespace, as its compiler reads them; no escapable raw text
+            if matches!(name, "script" | "style") { Content::Raw } else { Content::Normal }
+        } else if html
+            // Vue: raw text in HTML only, by a name its tokenizer matches: the first two letters lowercase, the rest in any case
+            // (`<tiTLE>`; `<Title>` is a component).
+            && name.as_bytes().get(..2).is_some_and(|start| start.iter().all(u8::is_ascii_lowercase))
+        {
+            tags::html(lowercase, false).content
+        } else {
+            Content::Normal
+        };
         Tag {
             void: exact.void,
-            content: if html && raw_text_name { table.content } else { Content::Normal },
+            content,
             ignores_first_lf: html && exact.ignores_first_lf,
             ..Tag::default()
         }
@@ -667,6 +729,19 @@ mod tests {
             ("</html></body>", Dialect::Html, UnexpectedEndTag, 7),
             ("</head></head>", Dialect::Html, UnexpectedEndTag, 7),
             ("<template></body></template>", Dialect::Vue, UnexpectedEndTag, 10),
+            // Astro: nothing closes an element but its end tag, which matches as written
+            ("<p>a<p>b", Dialect::Astro, UnclosedElement, 4),
+            ("<li>a<li>b</li>", Dialect::Astro, UnclosedElement, 0),
+            ("<DIV></div>", Dialect::Astro, UnexpectedEndTag, 5),
+            // What its compiler drops is no tree of ours
+            ("<p>a</p></p><b>after</b>", Dialect::Astro, UnexpectedEndTag, 8),
+            // Expressions, not parsed yet
+            ("<p>{a}</p>", Dialect::Astro, AstroExpression, 3),
+            ("a }", Dialect::Astro, AstroExpression, 2),
+            ("<p {a}>", Dialect::Astro, AstroExpression, 3),
+            ("<p a={b}>", Dialect::Astro, AstroExpression, 5),
+            ("<p a=`b`>", Dialect::Astro, AstroExpression, 5),
+            ("<p a=b{c}>", Dialect::Astro, AstroExpression, 6),
         ] {
             let allocator = Allocator::default();
             let diagnostic = Parser::new(&allocator, source, dialect).parse().unwrap_err();

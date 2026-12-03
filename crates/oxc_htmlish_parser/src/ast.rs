@@ -105,6 +105,8 @@ pub enum NodeKind<'a> {
     /// The end tag of an `html`, `head` or `body` whose start tag is omitted (`<title>t</title></head>`):
     /// HTML inserts the element around the content, which stays where it is; the end tag follows it.
     EndTag(ArenaBox<'a, EndTag>),
+    /// Astro's frontmatter, `---` through `---`: the first node, but for the text before it (which its compiler ignores).
+    AstroFrontmatter(AstroFrontmatter),
 }
 
 #[derive(Debug)]
@@ -617,6 +619,12 @@ pub struct AngularIcuCase {
     pub value: Span,
     /// The offset of its `{`; the `}` ends the node's span.
     pub open: u32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct AstroFrontmatter {
+    /// Between the fences.
+    pub code: Span,
 }
 
 #[derive(Clone, Copy, Debug)]

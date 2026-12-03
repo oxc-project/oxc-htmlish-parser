@@ -6,8 +6,8 @@
 // on corpora the shape may hit (local repos, ecosystem checkouts); the oracle comparison is `run.ts`.
 //
 // Usage:
-//   node tasks/differential/compare.ts <html|vue|angular> <rev> <file>...
-//   node tasks/differential/compare.ts <html|vue|angular> <rev> --list <file listing paths, one per line>
+//   node tasks/differential/compare.ts <html|vue|angular|astro> <rev> <file>...
+//   node tasks/differential/compare.ts <html|vue|angular|astro> <rev> --list <file listing paths, one per line>
 // `<rev>`'s `sig-batch` must know the dialect. Exits 1 when a file now fails or breaks an invariant.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -17,7 +17,7 @@ import path from "node:path";
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const [dialect, rev, ...rest] = process.argv.slice(2);
 if (!dialect || !rev || rest.length === 0) {
-  console.error("usage: node tasks/differential/compare.ts <html|vue|angular> <rev> <file>... | --list <file>");
+  console.error("usage: node tasks/differential/compare.ts <html|vue|angular|astro> <rev> <file>... | --list <file>");
   process.exit(1);
 }
 

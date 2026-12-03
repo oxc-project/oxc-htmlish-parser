@@ -33,13 +33,15 @@ impl<'a> Builder<'a> {
         if self.tag(name, lowercase, html, false).void {
             return error(DiagnosticKind::VoidEndTag, tag.span);
         }
-        // Every dialect so far matches end tags case-insensitively
+        // Astro matches end tags as written; every other dialect case-insensitively
         let index = if htm {
             self.stack.len().checked_sub(1)
         } else if self.is_template_placeholder(name) {
             self.stack.iter().rposition(|open| {
                 open.braced == Braced::No && self.is_template_placeholder(open.name)
             })
+        } else if self.rules.astro {
+            self.stack.iter().rposition(|open| open.braced == Braced::No && open.name == name)
         } else {
             self.stack
                 .iter()
@@ -146,6 +148,10 @@ impl<'a> Builder<'a> {
                 Some(b) if b == b'/' || (!self.rules.sfc && matches!(b, b'"' | b'\'')) => {
                     return error(DiagnosticKind::UnexpectedCharacterInTag, span(at, at + 1));
                 }
+                // A spread or shorthand attribute (`{...a}`, `{a}`)
+                Some(b'{') if self.rules.astro => {
+                    return error(DiagnosticKind::AstroExpression, span(at, at + 1));
+                }
                 Some(_) => {
                     let attribute = self.attribute(at)?;
                     at = self.skip_ws(attribute.span().end as usize);
@@ -239,6 +245,10 @@ impl<'a> Builder<'a> {
         let sfc_block = self.at_sfc_root();
         let content = if closes_now {
             Content::Normal
+        } else if self.rules.astro
+            && attributes.iter().any(|a| a.name.slice(self.source) == "is:raw")
+        {
+            Content::Raw
         } else if sfc_block {
             if name_str == "template" && !has_non_html_lang(self.source, &attributes) {
                 Content::Normal
@@ -295,7 +305,7 @@ impl<'a> Builder<'a> {
             Content::Normal => Ok(()),
             // A Vue SFC block is read by Vue's SFC parser, and Angular's by its compiler, not a browser
             Content::Raw => {
-                let script = !sfc_block && !self.rules.angular && lowercase == "script";
+                let script = !sfc_block && self.rules.script_escapes && lowercase == "script";
                 self.raw_text(tag_span, local, false, script)
             }
             Content::Escapable => self.raw_text(tag_span, local, true, false),
@@ -311,6 +321,9 @@ impl<'a> Builder<'a> {
             self.bracketed_name_end(start)
         } else if self.rules.angular && self.bytes[start] == b'=' {
             start
+        } else if self.rules.astro && self.bytes[start] == b'=' {
+            // Astro's compiler reads it as a name of its own (`<C =is:raw>` is `=` and `is:raw`)
+            start + 1
         } else if self.rules.sfc && vue::is_directive_start(&self.bytes[start..]) {
             self.until_ws_or(start + 1, |b| matches!(b, b'>' | b'/' | b'='))
         } else {
@@ -328,11 +341,19 @@ impl<'a> Builder<'a> {
     /// The value after the name ending at `name_end`, when a `=` follows.
     fn attribute_value(&self, name_end: usize) -> PResult<Option<AttributeValue>> {
         let eq = self.skip_ws(name_end);
-        if self.byte(eq) != Some(b'=') {
+        // Astro's compiler starts another attribute at a `=` right before a `=` or `>`
+        // (`b==d` is `b`, then `=` valued `d`; `b=>` is `b` and `=`)
+        if self.byte(eq) != Some(b'=')
+            || (self.rules.astro && matches!(self.byte(eq + 1), Some(b'=' | b'>')))
+        {
             return Ok(None);
         }
 
         let value_start = self.skip_ws(eq + 1);
+        // An expression or a template literal (`a={b}`, ``a=`b` ``)
+        if self.rules.astro && matches!(self.byte(value_start), Some(b'{' | b'`')) {
+            return error(DiagnosticKind::AstroExpression, span(value_start, value_start + 1));
+        }
         let value = if let Some(q @ (b'"' | b'\'')) = self.byte(value_start) {
             let close = if self.rules.angular {
                 angular::value_end(self.bytes, value_start + 1, q)
@@ -359,6 +380,9 @@ impl<'a> Builder<'a> {
                             && matches!(self.byte(i + 1), Some(b'/' | b'*' | b'>'))
                     })
                     .unwrap_or(end)
+            } else if self.rules.astro {
+                // Astro's compiler ends it at a brace or `<` too (`a=b{c}`)
+                self.until_ws_or(value_start, |b| matches!(b, b'>' | b'{' | b'}' | b'<'))
             } else {
                 self.until_ws_or(value_start, |b| b == b'>')
             };
@@ -367,7 +391,7 @@ impl<'a> Builder<'a> {
         Ok(Some(value))
     }
 
-    /// Content up to `</name>` (case-insensitive) as one text, `{{ }}` split when `escapable`;
+    /// Content up to `</name>` (case-insensitive, but in Astro) as one text, `{{ }}` split when `escapable`;
     /// `script`: with the HTML tokenizer's script data escapes.
     fn raw_text(
         &mut self,
@@ -384,6 +408,10 @@ impl<'a> Builder<'a> {
         // and the tag ends as any end tag does; in Angular, whitespace may surround the name and `>` follows,
         // as its compiler reads it (DIVERGENCES.md#raw-text-end-tag).
         let closes = |at: usize| {
+            // Astro's compiler closes at the name as written, whatever follows it (`</scriptx>`)
+            if self.rules.astro {
+                return self.bytes[at + 2..].starts_with(name.as_bytes()).then_some(at + 2);
+            }
             if !self.rules.angular {
                 return at_name(at + 2).then_some(at + 2);
             }
@@ -438,6 +466,14 @@ impl<'a> Builder<'a> {
         let Some(gt) = self.find(name_end, self.bytes.len(), b">") else {
             return error(DiagnosticKind::UnterminatedRawText, start_tag);
         };
+        // Astro's compiler ends it at a `<` or `/` in an element, at its `>` outside one
+        // (DIVERGENCES.md#raw-text-end-tag-with-a-slash-or-less-than-sign).
+        if self.rules.astro
+            && let Some(at) = memchr2(b'<', b'/', &self.bytes[name_end..gt])
+        {
+            let at = name_end + at;
+            return error(DiagnosticKind::UnexpectedCharacterInTag, span(at, at + 1));
+        }
         let close_end = gt + 1;
         if escapable && self.interpolates() {
             self.text(close_start, false)?;

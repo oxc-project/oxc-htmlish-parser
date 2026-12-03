@@ -19,7 +19,8 @@ impl Builder<'_> {
             }
             b'/' => self.end_tag(),
             b'!' if self.starts_with_ci(start, "<!--") => self.comment(),
-            b'!' if self.bytes[start..].starts_with(b"<![CDATA[") => {
+            // Astro's compiler reads CDATA as any `<!` (DIVERGENCES.md#bogus-comments-and-cdata-in-astro)
+            b'!' if !self.rules.astro && self.bytes[start..].starts_with(b"<![CDATA[") => {
                 let Some(close) = self.find(start + 9, self.bytes.len(), b"]]>") else {
                     return error(DiagnosticKind::UnterminatedCdata, span(start, start + 9));
                 };
@@ -37,12 +38,11 @@ impl Builder<'_> {
     fn comment(&mut self) -> PResult<()> {
         let start = self.pos;
         let content_start = start + 4;
-        // `<!-->` and `<!--->` are empty comments, as in the HTML tokenizer;
-        // Angular's compiler reads on (DIVERGENCES.md#abruptly-closed-empty-comment).
-        let angular = self.rules.angular;
+        // (DIVERGENCES.md#abruptly-closed-empty-comment)
+        let abrupt = self.rules.abrupt_empty_comment;
         let (close, end) = match &self.bytes[content_start..] {
-            [b'>', ..] if !angular => (content_start, content_start + 1),
-            [b'-', b'>', ..] if !angular => (content_start, content_start + 2),
+            [b'>', ..] if abrupt => (content_start, content_start + 1),
+            [b'-', b'>', ..] if abrupt => (content_start, content_start + 2),
             // The first `>` after `--`, or `--!>` as browsers read it (DIVERGENCES.md#incorrectly-closed-comment)
             _ => {
                 let mut from = content_start;

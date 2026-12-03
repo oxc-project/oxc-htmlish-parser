@@ -1,0 +1,103 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root sfc=false
+  Text [0..39] "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" (-|nl) content=[0..38] "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+  Element [40..41] "p" Html end_tag=[51..55] "</p>"
+    Text [42..43] "a" (-|-) content=[42..43] "a"
+    Element [44..45] "p" Html end_tag=[47..51] "</p>"
+      Text [46..47] "b" (-|-) content=[46..47] "b"
+  Text [55..56] "\n" (nl|nl)
+  Element [57..59] "ul" Html end_tag=[80..85] "</ul>"
+    Element [61..63] "li" Html end_tag=[65..70] "</li>"
+      Text [64..65] "a" (-|-) content=[64..65] "a"
+    Element [71..73] "li" Html end_tag=[75..80] "</li>"
+      Text [74..75] "b" (-|-) content=[74..75] "b"
+  Text [85..86] "\n" (nl|nl)
+  Element [87..89] "br" Html void no_end_tag span_end=90
+  Text [90..95] "</br>" (-|-) content=[90..95] "</br>"
+  Element [96..101] "input" Html void no_end_tag span_end=102
+  Text [102..111] "</input>\n" (-|nl) content=[102..110] "</input>"
+  Element [112..120] "textarea" Html ignores_first_lf end_tag=[132..143] "</textarea>"
+    Element [122..123] "b" Html end_tag=[128..132] "</b>"
+      Text [124..128] "bold" (-|-) content=[124..128] "bold"
+  Text [143..144] "\n" (nl|nl)
+  Element [145..150] "title" Html end_tag=[159..167] "</title>"
+    Element [152..153] "b" Html end_tag=[155..159] "</b>"
+      Text [154..155] "t" (-|-) content=[154..155] "t"
+  Text [167..168] "\n" (nl|nl)
+  Element [169..177] "noscript" Html end_tag=[186..197] "</noscript>"
+    Element [179..180] "p" Html end_tag=[182..186] "</p>"
+      Text [181..182] "x" (-|-) content=[181..182] "x"
+  Text [197..198] "\n" (nl|nl)
+  Element [199..210] "Card.Header" Html self_closing no_end_tag span_end=223
+    @[211..216] "class" =" [218..219] "a"
+  Element [224..229] "my-el" Html end_tag=[231..239] "</my-el>"
+    Text [230..231] "x" (-|-) content=[230..231] "x"
+  Text [239..240] "\n" (nl|nl)
+  Element [241..244] "div" Html end_tag=[245..252] "</ div>"
+  Text [252..253] "\n" (nl|nl)
+  Element [254..260] "SCRIPT" Html end_tag=[262..271] "</SCRIPT>"
+    Text [261..262] "a" (-|-) content=[261..262] "a"
+  Element [272..277] "Style" Html end_tag=[279..287] "</Style>"
+    Text [278..279] "a" (-|-) content=[278..279] "a"
+  Text [287..288] "\n" (nl|nl)
+  Element [289..295] "script" Html raw end_tag=[301..310] "</script>"
+    Text [296..301] "a < b" (-|-) content=[296..301] "a < b"
+  Text [310..311] "\n" (nl|nl)
+  Element [312..318] "script" Html raw end_tag=[320..330] "</scriptx>" ignored=[328..329] "x"
+    Text [319..320] "a" (-|-) content=[319..320] "a"
+  Text [330..331] "\n" (nl|nl)
+  Element [332..337] "style" Html raw end_tag=[348..356] "</style>"
+    Text [338..348] "a</STYLE>b" (-|-) content=[338..348] "a</STYLE>b"
+  Text [356..357] "\n" (nl|nl)
+  Element [358..361] "svg" Svg end_tag=[395..401] "</svg>"
+    Element [363..368] "style" Svg raw end_tag=[372..380] "</style>"
+      Text [369..372] "a<b" (-|-) content=[369..372] "a<b"
+    Element [381..385] "path" Svg self_closing no_end_tag span_end=395
+      @[386..387] "d" =" [389..391] "M0"
+  Text [401..402] "\n" (nl|nl)
+  Element [403..407] "math" MathMl end_tag=[420..427] "</math>"
+    Element [409..411] "mi" MathMl end_tag=[415..420] "</mi>"
+      Text [412..415] "{x}" (-|-) content=[412..415] "{x}"
+  Text [427..428] "\n" (nl|nl)
+  Element [429..430] "p" Html raw end_tag=[449..453] "</p>"
+    @[431..437] "is:raw"
+    Text [438..449] "a<b>{c}</b>" (-|-) content=[438..449] "a<b>{c}</b>"
+  Text [453..454] "\n" (nl|nl)
+  Element [455..458] "pre" Html leading_lf end_tag=[461..467] "</pre>"
+    Text [460..461] "a" (-|-) content=[460..461] "a"
+  Text [467..468] "\n" (nl|nl)
+  Comment content=[472..488] " c --!> still c "
+  Text [491..492] "\n" (nl|nl)
+  DocType value=[502..506] "html"
+  Text [507..508] "\n" (nl|nl)
+  Element [509..510] "a" Html end_tag=[519..523] "</a>"
+    @[511..515] "href" = [516..517] "/"
+    Text [518..519] "t" (-|-) content=[518..519] "t"
+  Text [523..524] "\n" (nl|nl)
+  Comment bogus content=[526..527] "x"
+  Comment bogus content=[530..540] "[CDATA[a]]"
+  Text [541..542] "\n" (nl|nl)
+  Comment content=[546..548] ">a"
+  Text [551..552] "\n" (nl|nl)
+  Element [553..554] "a" Html end_tag=[564..568] "</a>"
+    @[555..556] "b"
+    @[556..557] "=" = [558..559] "d"
+    @[560..561] "c"
+    @[561..562] "="
+    Text [563..564] "t" (-|-) content=[563..564] "t"
+  Element [569..570] "C" Html raw end_tag=[580..584] "</C>"
+    @[571..572] "="
+    @[572..578] "is:raw"
+    Text [579..580] "t" (-|-) content=[579..580] "t"
+  Text [584..585] "\n" (nl|nl)
+  Element [586..592] "scr!pt" Html self_closing no_end_tag span_end=594
+  Element [595..602] "script-" Html end_tag=[604..614] "</script->"
+    Text [603..604] "a" (-|-) content=[603..604] "a"
+  Text [614..615] "\n" (nl|nl)
+  Element [616..622] "script" Html self_closing no_end_tag span_end=624
+  Text [624..631] "dropped" (-|-) content=[624..631] "dropped"
+  Element [632..633] "b" Html end_tag=[635..639] "</b>"
+    Text [634..635] "t" (-|-) content=[634..635] "t"
+  Text [639..640] "\n" (nl|nl)

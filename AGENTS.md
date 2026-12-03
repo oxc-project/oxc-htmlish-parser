@@ -1,7 +1,7 @@
 # AGENTS.md - AI Assistant Guide for oxc-htmlish-parser
 
 A loose, span-faithful parser for htmlish (HTML, Vue, Angular, Svelte, and Astro), producing a typed AST.
-Svelte and Astro are not parsed yet.
+Svelte is not parsed yet, nor Astro's expressions (`{ }`).
 It is the parsing layer for oxc's htmlish formatter (`oxc_formatter_htmlish`).
 
 ## The one rule
@@ -14,6 +14,7 @@ Parse behavior targets each dialect's oracle (not the spec), judged against its 
 | xhtml | html's | html's, but an XML parser closes every element at `/>` |
 | vue | `@vue/compiler-dom` 3.5.44 `parse`, in SFC mode | its `compile` of the root `<template>`'s content |
 | angular | `@angular/compiler` 22.2.5 `HtmlParser`, its `parseTemplate`'s readings of `@for`, `@if`, `@defer`'s triggers and microsyntax, and its expression parser's of `{{ }}`, `[x]`, `[(x)]`, `(x)`, `*x`, `{{ }}` in an attribute's value, block parameters and `@let` (pipes, comments, an action's statements) | its `parseTemplate` |
+| astro | `@astrojs/compiler-rs` 0.5.3 `parse`, what it drops read as its error | its `transform` |
 
 - xhtml has no `probe` or differential entry: it reads as html but at `/>`, where it follows the oracle.
 - A parse the oracle accepts may still fail to compile (a `<script>` in a Vue template): the norm's step is what "without an error" means.
@@ -26,6 +27,7 @@ Parse behavior targets each dialect's oracle (not the spec), judged against its 
 - HTML has no such compiler: browsers recover from any input, and an `.html` file is often a template whose source no browser reads.
   Prettier's parser is the oracle, and WHATWG the norm it is judged against.
 - Versions follow Prettier's pin (3.10.1): the `angular-html-parser` it bundles, and the `@angular/compiler` minor that fork is cut from.
+  Prettier has no Astro parser: `@astrojs/compiler-rs` is Astro's latest release.
   A fix on an oracle's `main` is followed only as a `DIVERGENCES.md` entry citing it.
 
 ## Deciding a difference
@@ -57,7 +59,7 @@ Decide a reading in order; the first step that applies settles it:
    - A reading made at a start tag holds for every continuation:
      Vue's compiler nests `<option>a<option>`, since `<option>a<option>b</option></option>` is valid there, so ours nests it too.
 
-In Vue and Angular the oracle is the norm: step 2 never applies, and a difference from the oracle is decided by 1, 3, 4 or `representation`.
+In Vue, Angular and Astro the oracle is the norm: step 2 never applies, and a difference from the oracle is decided by 1, 3, 4 or `representation`.
 When unsure which step applies, keep the oracle's reading: a drop needs grounds, a keep does not.
 
 Every drop is an entry in `DIVERGENCES.md` naming the deciding step (`decided by:`), its fixtures (`fixture:`)
@@ -85,7 +87,7 @@ Prettier's pin moves the oracles: `angular-html-parser` follows its `package.jso
 The tree is the written nesting, closed by the tag table (`src/parser/tags.rs`): void elements, raw text, implicit closing.
 Step 1 holds a printer to a norm's tree only where the input has no parse error.
 
-- Implicit closing follows the norm: WHATWG's optional end tags in HTML, Angular's table in Angular; Vue's compiler closes nothing implicitly.
+- Implicit closing follows the norm: WHATWG's optional end tags in HTML, Angular's table in Angular; Vue's and Astro's compilers close nothing implicitly (Astro reports an element left open).
   WHATWG's closers that would turn a written end tag into an error (`p` at `figure`: `<p><figure></figure></p>`) are left out, as in the oracle.
 - What a norm inserts without a parse error (`html`, `head`, `body`, `tbody`) is not inserted:
   a printer adds no tags, so the norm inserts them into the output again.
@@ -117,16 +119,16 @@ Step 1 holds a printer to a norm's tree only where the input has no parse error.
 | Command | Covers |
 | --- | --- |
 | `cargo test` | error table (`src/parser/mod.rs`), AST snapshots + invariants (`tests/ast.rs`, `tests/check`), `DIVERGENCES.md` against what it names (`tests/divergences.rs`) |
-| `just probe <html\|vue\|angular\|all> <source>` | one input through every reader: ours (normalized, and raw where it differs), the oracle, the norm, browsers (html), Prettier at the pin |
+| `just probe <html\|vue\|angular\|astro\|all> <source>` | one input through every reader: ours (normalized, and raw where it differs), the oracle, the norm, browsers (html), Prettier at the pin (but Astro) |
 | `cargo insta review` | accept snapshot changes after an intentional AST change |
-| `just differential <html\|vue\|angular> [count] [seed]` | structural fuzz against the oracles (`angular-html-parser`, `@vue/compiler-dom`, `@angular/compiler`) |
-| `just differential-files <html\|vue\|angular> <file>...` | the same comparison on real files |
-| `just compare <html\|vue\|angular> <rev> <file>...` | this tree against `<rev>` on real files: what now fails, parses, or reads differently |
+| `just differential <html\|vue\|angular\|astro> [count] [seed]` | structural fuzz against the oracles (`angular-html-parser`, `@vue/compiler-dom`, `@angular/compiler`, `@astrojs/compiler-rs`) |
+| `just differential-files <html\|vue\|angular\|astro> <file>...` | the same comparison on real files |
+| `just compare <html\|vue\|angular\|astro> <rev> <file>...` | this tree against `<rev>` on real files: what now fails, parses, or reads differently |
 
 First run: `npm i` in `tasks/differential`.
 CI (`.github/workflows`) runs check, test, clippy and doc, and `differential.yml` the fuzz for every dialect over seeds 0 to 2.
 
-- `tests/fixtures/<dialect>/*` parse as that dialect (`html`, `xhtml`, `vue`, `angular`); one compact tree per fixture.
+- `tests/fixtures/<dialect>/*` parse as that dialect (`html`, `xhtml`, `vue`, `angular`, `astro`); one compact tree per fixture.
 - Add a fixture when a change touches structure or facts.
 - The differential compares a signature (`tasks/sig/src/main.rs`, mirrored in `tasks/differential/dialects.ts`);
   what it generates and fails on is in `run.ts`'s header.
