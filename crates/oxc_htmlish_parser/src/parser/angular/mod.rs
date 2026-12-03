@@ -1,6 +1,6 @@
 //! Angular: `{{ }}` closed outside string literals, control flow blocks (`@if (a) { … }`), `@let`,
 //! ICU expressions (`{n, plural, =0 {none}}`), binding and i18n attribute names (`[x]`, `i18n-x`),
-//! start-tag comments and namespace prefixes (`svg:rect`).
+//! and namespace prefixes (`svg:rect`).
 
 use oxc_allocator::ArenaBox;
 

@@ -509,7 +509,9 @@ Ours: an error where the expression lexer reads a token as its compiler's parser
 a `/` after a block's `}` is a division (`{(() => { if (a) {} /x}/.test(s) })()}`),
 a `<` in a type is markup (`{xs.map((f: <T>(x: T) => T) => <p/>)}`), and a keyword is one where it names a variable (`{of < b}`).
 Astro's compiler parses the JS, which tells them apart.
-No real file seen holds them, and reading them needs a JS parser.
+No real file seen holds them.
+The lexer could tell the first apart by tracking what each `{` opens, a block or an object, but not the rest without the grammar;
+a parser-level reader (the NOTE in `src/parser/astro.rs`) would read them all.
 `decided by: 3, cost`
 `fixture: astro/lexer-gaps.astro`
 

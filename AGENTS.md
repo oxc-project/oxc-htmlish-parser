@@ -27,7 +27,7 @@ Parse behavior targets each dialect's oracle (not the spec), judged against its 
 - HTML has no such compiler: browsers recover from any input, and an `.html` file is often a template whose source no browser reads.
   Prettier's parser is the oracle, and WHATWG the norm it is judged against.
 - Versions follow Prettier's pin (3.10.1): the `angular-html-parser` it bundles, and the `@angular/compiler` minor that fork is cut from.
-  Prettier has no Astro parser: `@astrojs/compiler-rs` is Astro's latest release.
+  Prettier has no Astro parser of its own (`prettier-plugin-astro` uses `@astrojs/compiler-rs` too): that oracle is Astro's latest release.
   A fix on an oracle's `main` is followed only as a `DIVERGENCES.md` entry citing it.
 
 ## Deciding a difference
@@ -78,6 +78,7 @@ one not parsed yet is in "The one rule" and the differential's `pending`.
 
 Prettier's pin moves the oracles: `angular-html-parser` follows its `package.json`, the rest the versions that ship with it.
 `@angular/compiler` is the latest patch of the minor that fork is cut from: the `version` in `git show v<fork's version>:package.json` of `prettier/angular-html-parser`.
+`@astrojs/compiler-rs` moves with Astro's releases instead.
 
 1. Bump `tasks/differential/package.json` (exact versions, excluded from Renovate) and the table above.
 2. Run `just differential` for every dialect, over several seeds, and `just differential-files` on local repos, with `NO_QUIRKS=1` too:
@@ -138,6 +139,8 @@ CI (`.github/workflows`) runs check, test, clippy and doc, and `differential.yml
   what it generates and fails on is in `run.ts`'s header.
   Each dialect is one entry in `dialects.ts`: oracle, normalizations, `quirks` (shapes in `DIVERGENCES.md`) and `pending` (not parsed yet).
   `NO_QUIRKS=1` shows exempted mismatches, `ALL=1` every failure, `ERRORS=1` the error messages by count.
+- A new reading adds its shapes to the dialect's fuzz tokens and runs with `NO_QUIRKS=1` too:
+  a quirk's regex broad enough to match the new shape hides a wrong reading of it; narrow the regex.
 - Before committing a change to how a shape is read, run `compare` (`--list <file>` for large corpora) on local repos:
   a file that parsed and now fails is a regression to explain, and a template language in `.html` (Nunjucks, Askama, ...)
   shows what a reading does to source a printer must not alter.
