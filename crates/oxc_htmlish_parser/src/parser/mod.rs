@@ -515,6 +515,12 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// Past the whitespace at `at` in a start tag: in Astro JS's, though not inside a name or a value (DIVERGENCES.md#whitespace-in-tags).
+    #[inline]
+    fn skip_tag_ws(&self, at: usize) -> usize {
+        if self.rules.astro { self.skip_js_ws(at) } else { self.skip_ws(at) }
+    }
+
     fn skip_ws_angular(&self, mut at: usize) -> usize {
         while let n @ 1.. = self.ws_len(at) {
             at += n;

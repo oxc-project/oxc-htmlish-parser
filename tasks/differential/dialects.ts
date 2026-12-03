@@ -83,6 +83,10 @@ const ASTRO_TOKENS = [
   "<a // c\n b>", "<a /* c */ b>", "<a b/* c */>", "<a /* c */>", "<a {/* c */}>", "<a // c>",
   "<C<T>>", "<C<T> a>", "<C <T>/>", "<C<{a: 1}>/>", "<C<(a: T) => U>/>", "<C<\"a>b\">/>", "<C<T // >\n>",
   "{a && < p/>}", "{< p>x</ p>}", "{a && </* c */p/>}", "{a && < !-- c -->}",
+  // JS whitespace, names ending at `{`, what the lexer reads as one token
+  "<a\u00a0b>", "<a b\u00a0c>", "<a b={c}\u3000d>", "{a &&\u00a0<p/>}", "{\u00a0<p/>\u00a0}", "<input{a}>", "<C{...a}/>", "<C /* c */ <T>/>",
+  "{a // c\r}", "{a // c\u2028}", "{'a\\\r\nb'}", "{[...await /}/.exec(s)]}", "{1. / 2}", "{a && <C extends />}", "{<a/>{b}\n}",
+  "{...a}", "<a b={<p {} />}>",
 ];
 
 const ANGULAR_TOKENS = [
@@ -600,6 +604,7 @@ function astroOracle(source: string): Sig {
       case "AstroDoctype":
         return ["d", slice(n)];
       case "JSXExpressionContainer":
+      case "JSXSpreadChild":
         return expression(n, ns);
       // Ours an element without a name
       case "JSXFragment":
@@ -664,7 +669,7 @@ function astroOracle(source: string): Sig {
       const gapInside = inner && dropped(n.children, inner[0], inner[1]);
       if (gapInside) return gapInside;
       // An expression's markup: its elements' content, and all up to the `}` of markup alone (`{<a/> b}`)
-      for (const m of n.type === "JSXExpressionContainer" ? markupIn(n) : []) {
+      for (const m of n.type === "JSXExpressionContainer" || n.type === "JSXSpreadChild" ? markupIn(n) : []) {
         const synthetic = isSynthetic(m);
         const list = synthetic ? m.children : [m];
         // ... but whitespace before the `}`, which is code
@@ -798,7 +803,11 @@ function vueDropsBogus(nodes: any[]): any[] {
 /** Rewrites every node list of a signature, children first. */
 function mapNodes(nodes: any[], f: (nodes: any[]) => any[]): any[] {
   for (const n of nodes) {
-    if (n[0] === "el") n[4] = mapNodes(n[4], f);
+    if (n[0] === "el") {
+      // Astro: an attribute's expression (`["{", code, chunks]`)
+      for (const a of n[3]) if (Array.isArray(a[1]) && a[1][0] === "{") a[1][2] = a[1][2].map((chunk: any[]) => mapNodes(chunk, f));
+      n[4] = mapNodes(n[4], f);
+    }
     if (n[0] === "b") n[3] = mapNodes(n[3], f);
     if (n[0] === "icu") for (const c of n[3]) c[2] = mapNodes(c[2], f);
     if (n[0] === "{") n[2] = n[2].map((chunk: any[]) => mapNodes(chunk, f));
@@ -952,7 +961,7 @@ function angularShape(nodes: any[]): any[] {
 }
 
 /** A void element's end tag, which Vue and Astro drop. */
-const VOID_END_TAG = new RegExp(`<\\/[ \\t\\n\\f\\r]*(?:${[...VOID].join("|")})[\\s/>]`);
+const VOID_END_TAG = new RegExp(`<\\/[ \\t\\n\\f\\r]*(?:${[...VOID].join("|")})(?=[\\s/>])`);
 /** Void elements' end tags, and nothing else. */
 const VOID_END_TAGS = new RegExp(`^(?:${VOID_END_TAG.source}[^>]*>)+$`);
 
@@ -1047,8 +1056,8 @@ export const DIALECTS: Record<string, DialectSpec> = {
       // ... and an attribute name at a `<`.
       "punctuation in a name": new RegExp(`<\\s*[a-zA-Z][\\w$.:-]*[^\\w$.:\\-\\s/><][^<>]*>|${IN_START_TAG}\\s[^\\s/>="'<]+<`),
       // We report a quote in an attribute name (DIVERGENCES.md#quotes-in-attribute-names); it reads one as part of it.
-      // A name after whitespace or an expression value, or right after a quoted value; `=` a name of its own before it (`<a ='b'>`)
-      "quote in an attribute name": new RegExp(`${ASTRO_START_TAG}(?:[\\s}]=?[^\\s/>="'<]*|(?<=["'>]))["']`),
+      // A name after whitespace, an expression value or a comment, or right after a quoted value; `=` a name of its own before it (`<a ='b'>`)
+      "quote in an attribute name": new RegExp(`${ASTRO_START_TAG}(?:[\\s}/]=?[^\\s/>="'<]*|(?<=["'>]))["']`),
       // It drops the text after a `<script/>` up to the next tag.
       "text after <script/>": new RegExp(`<script\\b${TAG_BODY}\\/>[^<]`),
       // We report a `<` or `/` in a raw text element's end tag; it ends the tag there inside an element, at its `>` outside one.

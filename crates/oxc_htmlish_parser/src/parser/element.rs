@@ -114,9 +114,15 @@ impl<'a> Builder<'a> {
     /// The start tag at `pos`, its name at `name_start`: right after the `<`, but in Astro's JSX (`< p>`).
     pub(super) fn start_tag(&mut self, name_start: usize) -> PResult<()> {
         let start = self.pos;
-        // Astro's compiler ends a name at `<`, where type arguments start (`<C<T>>`)
+        // Astro's compiler ends a name at JS whitespace and at `<`, where type arguments start (`<C<T>>`)
         let name_end = if self.rules.astro {
-            self.until_ws_or(name_start, |b| matches!(b, b'>' | b'/' | b'<'))
+            let mut end = name_start;
+            while self.byte(end).is_some_and(|b| !matches!(b, b'>' | b'/' | b'<' | b'{'))
+                && self.js_ws_len(end) == 0
+            {
+                end += 1;
+            }
+            end
         } else {
             self.tag_name_end(name_start)
         };
@@ -129,15 +135,19 @@ impl<'a> Builder<'a> {
         // Astro: the attributes' expressions are pushed from here, before the element
         let detached = self.nodes.len();
         let mut attributes = ArenaVec::new_in(&self.allocator);
-        let mut at = self.skip_ws(name_end);
+        let mut at = self.skip_tag_ws(name_end);
         // Astro: the name as written runs through its type arguments (`C<T>`)
         let mut written = name;
-        if self.rules.astro && self.byte(at) == Some(b'<') {
-            let Some(end) = self.type_arguments_end(at) else {
+        // (comments before them too: `C /* c */ <T>`)
+        if self.rules.astro
+            && let open = self.skip_js_trivia(at)
+            && self.byte(open) == Some(b'<')
+        {
+            let Some(end) = self.type_arguments_end(open) else {
                 return error(DiagnosticKind::UnterminatedStartTag, span(start, self.bytes.len()));
             };
             written = span(name_start, end);
-            at = self.skip_ws(end);
+            at = self.skip_tag_ws(end);
         }
         let self_closing = loop {
             match self.byte(at) {
@@ -155,7 +165,7 @@ impl<'a> Builder<'a> {
                         && matches!(self.byte(at + 1), Some(b'/' | b'*')) =>
                 {
                     let comment = self.start_tag_comment(start, at)?;
-                    at = self.skip_ws(comment.name.end as usize);
+                    at = self.skip_tag_ws(comment.name.end as usize);
                     attributes.push(comment);
                 }
                 // Vue's SFC tokenizer ends a start tag at `</` where an attribute could start (`<C a="b"</C>`)
@@ -174,11 +184,11 @@ impl<'a> Builder<'a> {
                         value: None,
                         kind: AttributeKind::AstroExpression(id),
                     });
-                    at = self.skip_ws(close + 1);
+                    at = self.skip_tag_ws(close + 1);
                 }
                 Some(_) => {
                     let attribute = self.attribute(at)?;
-                    at = self.skip_ws(attribute.span().end as usize);
+                    at = self.skip_tag_ws(attribute.span().end as usize);
                     attributes.push(attribute);
                 }
             }
@@ -349,8 +359,13 @@ impl<'a> Builder<'a> {
     fn start_tag_comment(&self, tag_start: usize, at: usize) -> PResult<Attribute<'a>> {
         let line = self.bytes[at + 1] == b'/';
         let end = if line {
-            let rest = &self.bytes[at + 2..];
-            let line_end = at + 2 + memchr2(b'\n', b'\r', rest).unwrap_or(rest.len());
+            // Astro's at a JS line terminator, as in its expressions
+            let line_end = if self.rules.astro {
+                self.comment_end(at).unwrap_or(self.bytes.len())
+            } else {
+                let rest = &self.bytes[at + 2..];
+                at + 2 + memchr2(b'\n', b'\r', rest).unwrap_or(rest.len())
+            };
             self.trimmed(at, line_end).end as usize
         } else {
             let Some(close) = self.find(at + 2, self.bytes.len(), b"*/") else {

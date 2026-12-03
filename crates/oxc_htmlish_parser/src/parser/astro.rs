@@ -16,7 +16,7 @@
 //! A trait here could take such a reader, injected by a caller that has `oxc_parser`, with this lexer as the default,
 //! so that this crate does not depend on it.
 
-use memchr::memchr3;
+use memchr::{memchr3, memchr3_iter};
 
 use super::*;
 
@@ -148,7 +148,9 @@ impl Builder<'_> {
                     loop {
                         match bytes.get(i) {
                             // A line break ends it unclosed, which no expression parses
-                            None | Some(b'\n') => return unterminated(),
+                            None | Some(b'\n' | b'\r') => return unterminated(),
+                            // A line continuation's CRLF is one
+                            Some(b'\\') if bytes[i + 1..].starts_with(b"\r\n") => i += 3,
                             Some(b'\\') => i += 2,
                             Some(&c) if c == b => break,
                             _ => i += 1,
@@ -186,19 +188,35 @@ impl Builder<'_> {
                     operand = false;
                     i += 2;
                 }
+                // A spread, which no property name follows
+                b'.' if bytes[i..].starts_with(b"...") => {
+                    operand = true;
+                    i += 3;
+                }
                 b'.' => {
-                    dot = next != Some(b'.');
+                    dot = true;
                     operand = true;
                     i += 1;
+                }
+                // Before identifiers, which take any other non-ASCII byte
+                b if b.is_ascii_whitespace()
+                    || b == 0x0B
+                    || (b >= 0x80 && self.js_ws_len(i) > 0) =>
+                {
+                    dot = was_dot;
+                    i = self.skip_js_ws(i);
                 }
                 b if is_js_identifier_part(b) => {
                     let start = i;
                     i = self.skip(i, is_js_identifier_part);
+                    // A number's `.` and fraction (`1.`, `1.5`)
+                    if b.is_ascii_digit()
+                        && bytes.get(i) == Some(&b'.')
+                        && bytes.get(i + 1) != Some(&b'.')
+                    {
+                        i = self.skip(i + 1, is_js_identifier_part);
+                    }
                     operand = !was_dot && before_operand(&bytes[start..i]);
-                }
-                b if b.is_ascii_whitespace() => {
-                    dot = was_dot;
-                    i += 1;
                 }
                 _ => {
                     operand = true;
@@ -209,19 +227,50 @@ impl Builder<'_> {
     }
 
     /// Where the JS comment at `at` ends, the source's end for an unclosed `/*`; `None` for no comment.
-    fn comment_end(&self, at: usize) -> Option<usize> {
+    /// A `//` one ends at a JS line terminator: LF, CR, U+2028 or U+2029.
+    pub(super) fn comment_end(&self, at: usize) -> Option<usize> {
         let len = self.bytes.len();
         match self.bytes.get(at..at + 2)? {
-            b"//" => Some(self.find(at, len, b"\n").unwrap_or(len)),
+            b"//" => Some(
+                memchr3_iter(b'\n', b'\r', 0xE2, &self.bytes[at + 2..])
+                    .map(|k| at + 2 + k)
+                    .find(|&p| {
+                        self.bytes[p] != 0xE2
+                            || matches!(self.bytes.get(p + 1..p + 3), Some([0x80, 0xA8 | 0xA9]))
+                    })
+                    .unwrap_or(len),
+            ),
             b"/*" => Some(self.find(at + 2, len, b"*/").map_or(len, |end| end + 2)),
             _ => None,
         }
     }
 
+    /// The length of the JS whitespace at `at`, 0 for none:
+    /// ASCII whitespace, VT, BOM, the Unicode spaces and line separators, as Astro's compiler reads them between JSX's tokens and JS's.
+    pub(super) fn js_ws_len(&self, at: usize) -> usize {
+        match self.bytes.get(at..).unwrap_or_default() {
+            [b, ..] if b.is_ascii_whitespace() || *b == 0x0B => 1,
+            [0xC2, 0xA0, ..] => 2,
+            [0xE1, 0x9A, 0x80, ..]
+            | [0xE2, 0x80, 0x80..=0x8A | 0xA8 | 0xA9 | 0xAF, ..]
+            | [0xE2, 0x81, 0x9F, ..]
+            | [0xE3, 0x80, 0x80, ..]
+            | [0xEF, 0xBB, 0xBF, ..] => 3,
+            _ => 0,
+        }
+    }
+
+    pub(super) fn skip_js_ws(&self, mut at: usize) -> usize {
+        while let n @ 1.. = self.js_ws_len(at) {
+            at += n;
+        }
+        at
+    }
+
     /// Past the whitespace and JS comments at `at`.
     pub(super) fn skip_js_trivia(&self, mut at: usize) -> usize {
         loop {
-            at = self.skip_ws(at);
+            at = self.skip_js_ws(at);
             match self.comment_end(at) {
                 Some(end) => at = end,
                 None => return at,
@@ -277,9 +326,11 @@ impl Builder<'_> {
         let chunk = match *bytes.get(name)? {
             b if is_js_identifier_start(b) => {
                 let after = self.skip_ws(self.skip(name, is_js_identifier_part));
+                // `extends` an attribute's name where the tag ends or a value follows (`<C extends />`)
                 !(bytes.get(after) == Some(&b',')
                     || (bytes[after..].starts_with(b"extends")
-                        && bytes.get(after + 7).is_some_and(u8::is_ascii_whitespace)))
+                        && bytes.get(after + 7).is_some_and(u8::is_ascii_whitespace)
+                        && !matches!(bytes.get(self.skip_ws(after + 7)), Some(b'/' | b'>' | b'='))))
             }
             b'>' => true,
             b'!' => name == at + 1 && bytes[name..].starts_with(b"!--"),

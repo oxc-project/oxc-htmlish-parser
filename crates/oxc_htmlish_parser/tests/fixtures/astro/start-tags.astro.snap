@@ -22,3 +22,23 @@ Root sfc=false
           Element [98..100] "li" Html end_tag=[107..113] "</ li>"
             AstroExpression [101..107] "{x.id}" code=[102..106] "x.id"
   Text [116..117] "\n" (nl|nl)
+  Element [118..123] "input" Html void no_end_tag span_end=134
+    @[123..133] "{disabled}" expression
+      AstroExpression [123..133] "{disabled}" code=[124..132] "disabled"
+  Element [135..139] "Card" Html self_closing no_end_tag span_end=151
+    @[139..149] "{...props}" expression
+      AstroExpression [139..149] "{...props}" code=[140..148] "...props"
+  Text [151..152] "\n" (nl|nl)
+  Element [153..175] "Card /* note */ <Item>" Html key="Card" self_closing no_end_tag span_end=178
+  Text [178..179] "\n" (nl|nl)
+  Element [180..183] "Foo" Html end_tag=[218..224] "</Foo>"
+    @[185..190] "title" =" [192..193] "a"
+    @[197..198] "b" ={ [200..201] "1" expression
+      AstroExpression [199..202] "{1}" code=[200..201] "1"
+    @[204..211] "/* c */" comment(Block)
+    @[213..217] "c\u{a0}d"
+  Text [224..225] "\n" (nl|nl)
+  Element [226..227] "a" Html self_closing no_end_tag span_end=239
+    @[228..232] "// c" comment(Line)
+    @[236..237] "b"
+  Text [239..240] "\n" (nl|nl)

@@ -25,7 +25,8 @@ but in Astro, where a `<` after a tag name starts its type arguments (`<C<T>>`, 
 Angular's compiler ends a tag name at `= < ' "` too, reading the rest as attributes or text (`<div=a=b>` is a `div`), or reports it;
 printed as written, the name reads to Angular as it did.
 Astro's compiler ends a tag name at a character no JSX name holds, reading the rest as attributes (`<scr!pt/>` is `scr` with an attribute `!pt`),
-and an attribute name at a `<` (`<a b<=c>` is `b`, then `<` valued `c`), by-products of JS tokens;
+an attribute name at a `<` (`<a b<=c>` is `b`, then `<` valued `c`), by-products of JS tokens,
+and a member name across whitespace, as JSX does (`<Card . Icon/>` is `Card.Icon`, ours `Card` with attributes `.` and `Icon`);
 printed as written, the name reads to Astro as it did.
 No valid template uses them, and reading them as browsers do keeps every dialect on one rule.
 `decided by: 3 for tag names in HTML (the tokenizer reads them without an error), 4 for the rest, representation in Astro`
@@ -187,11 +188,13 @@ Prettier prints it `<a ="b">`, an attribute named `="b"` to browsers.
 
 ### Whitespace in tags
 
-Ours: tab, LF, FF, CR and space, as the HTML tokenizer has it.
+Ours: tab, LF, FF, CR and space, as the HTML tokenizer has it; in Angular and Astro also what their compilers read as whitespace there.
 `angular-html-parser` also treats NBSP and the controls U+000E–U+001F as whitespace inside tags, as Angular's compiler does.
+Astro's compiler treats JS whitespace (VT, NBSP, BOM, the Unicode spaces and line separators) as whitespace after a tag name and between attributes,
+but not in an attribute name or an unquoted value (`<a b␠c>` has one attribute `b␠c`); ours reads them as it does.
 Prettier prints `<div␠class="x">` (`␠` a NBSP) as `<div class="x">`, a `div` to browsers, which read an element named `div␠class="x"`.
 `decided by: 1`
-`fixture: html/markup.html`, `fixture: angular/compiler-readings.html`
+`fixture: html/markup.html`, `fixture: angular/compiler-readings.html`, `fixture: astro/start-tags.astro`
 
 ### `foreignObject` children
 
