@@ -120,6 +120,8 @@ impl<'a> Builder<'a> {
             return Err(Stop::Html);
         }
 
+        // Astro: the attributes' expressions are pushed from here, before the element
+        let detached = self.nodes.len();
         let mut attributes = ArenaVec::new_in(&self.allocator);
         let mut at = self.skip_ws(name_end);
         let self_closing = loop {
@@ -150,7 +152,13 @@ impl<'a> Builder<'a> {
                 }
                 // A spread or shorthand attribute (`{...a}`, `{a}`)
                 Some(b'{') if self.rules.astro => {
-                    return error(DiagnosticKind::AstroExpression, span(at, at + 1));
+                    let (id, close) = self.expression(at, true)?;
+                    attributes.push(Attribute {
+                        name: span(at, close + 1),
+                        value: None,
+                        kind: AttributeKind::AstroExpression(id),
+                    });
+                    at = self.skip_ws(close + 1);
                 }
                 Some(_) => {
                     let attribute = self.attribute(at)?;
@@ -274,6 +282,12 @@ impl<'a> Builder<'a> {
             end_tag: None,
         };
         let id = self.push(NodeKind::Element(ArenaBox::new_in(element, &self.allocator)), tag_span);
+        if self.rules.astro {
+            // The expressions' descendants have theirs
+            for node in &mut self.nodes[detached..id.index()] {
+                node.parent.get_or_insert(id);
+            }
+        }
         let omittable = tag.closed_by_parent || self_closing;
         let passed = self.rules.whatwg && omittable && tag.closed_by.is_empty();
         let look = if passed {
@@ -293,6 +307,7 @@ impl<'a> Builder<'a> {
                 v_pre,
                 prefixed: in_prefix,
                 non_bindable,
+                math: inherited.math || name_str == "math",
                 ..inherited
             },
         };
@@ -312,7 +327,7 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn attribute(&self, start: usize) -> PResult<Attribute<'a>> {
+    fn attribute(&mut self, start: usize) -> PResult<Attribute<'a>> {
         // The first character is part of the name, `=` included, and `<` anywhere (as in browsers, DIVERGENCES.md#name-characters),
         // but in Angular, whose compiler reads a name it ends at once, empty (`<a =b>`; DIVERGENCES.md#equals-sign-before-an-attribute-name).
         // A quote ends it, to be reported, but in a Vue directive name, which takes quotes as Vue reads them
@@ -321,9 +336,12 @@ impl<'a> Builder<'a> {
             self.bracketed_name_end(start)
         } else if self.rules.angular && self.bytes[start] == b'=' {
             start
-        } else if self.rules.astro && self.bytes[start] == b'=' {
+        } else if self.rules.astro && matches!(self.bytes[start], b'=' | b'}') {
             // Astro's compiler reads it as a name of its own (`<C =is:raw>` is `=` and `is:raw`)
             start + 1
+        } else if self.rules.astro {
+            // ... and ends one at a brace (`<a x{b}>` is `x` and `{b}`)
+            self.until_ws_or(start + 1, |b| ends_attribute_name(b) || matches!(b, b'{' | b'}'))
         } else if self.rules.sfc && vue::is_directive_start(&self.bytes[start..]) {
             self.until_ws_or(start + 1, |b| matches!(b, b'>' | b'/' | b'='))
         } else {
@@ -334,25 +352,33 @@ impl<'a> Builder<'a> {
             return error(DiagnosticKind::UnexpectedCharacterInTag, span(name_end, name_end + 1));
         }
         let name = span(start, name_end);
-        let value = self.attribute_value(name_end)?;
-        Ok(Attribute { name, value, kind: AttributeKind::Plain })
+        let (value, kind) = self.attribute_value(name_end)?;
+        Ok(Attribute { name, value, kind })
     }
 
-    /// The value after the name ending at `name_end`, when a `=` follows.
-    fn attribute_value(&self, name_end: usize) -> PResult<Option<AttributeValue>> {
+    /// The value after the name ending at `name_end`, when a `=` follows, and an Astro expression's kind.
+    fn attribute_value(
+        &mut self,
+        name_end: usize,
+    ) -> PResult<(Option<AttributeValue>, AttributeKind<'a>)> {
         let eq = self.skip_ws(name_end);
         // Astro's compiler starts another attribute at a `=` right before a `=` or `>`
         // (`b==d` is `b`, then `=` valued `d`; `b=>` is `b` and `=`)
         if self.byte(eq) != Some(b'=')
             || (self.rules.astro && matches!(self.byte(eq + 1), Some(b'=' | b'>')))
         {
-            return Ok(None);
+            return Ok((None, AttributeKind::Plain));
         }
 
         let value_start = self.skip_ws(eq + 1);
         // An expression or a template literal (`a={b}`, ``a=`b` ``)
-        if self.rules.astro && matches!(self.byte(value_start), Some(b'{' | b'`')) {
-            return error(DiagnosticKind::AstroExpression, span(value_start, value_start + 1));
+        if self.rules.astro
+            && let Some(b @ (b'{' | b'`')) = self.byte(value_start)
+        {
+            let quote = if b == b'{' { Quote::Brace } else { Quote::Backtick };
+            let (id, close) = self.expression(value_start, true)?;
+            let value = AttributeValue { span: span(value_start + 1, close), quote };
+            return Ok((Some(value), AttributeKind::AstroExpression(id)));
         }
         let value = if let Some(q @ (b'"' | b'\'')) = self.byte(value_start) {
             let close = if self.rules.angular {
@@ -388,7 +414,7 @@ impl<'a> Builder<'a> {
             };
             AttributeValue { span: span(value_start, value_end), quote: Quote::None }
         };
-        Ok(Some(value))
+        Ok((Some(value), AttributeKind::Plain))
     }
 
     /// Content up to `</name>` (case-insensitive, but in Astro) as one text, `{{ }}` split when `escapable`;

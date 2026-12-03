@@ -23,7 +23,8 @@ Ours: `<` and `=` are part of tag names, attribute names and Vue directive argum
 `angular-html-parser` reports these (or splits off an attribute without a name), and Vue a `<` in a plain attribute name.
 Angular's compiler ends a tag name at `= < ' "` too, reading the rest as attributes or text (`<div=a=b>` is a `div`), or reports it;
 printed as written, the name reads to Angular as it did.
-Astro's compiler ends a tag name at a character no JSX name holds, reading the rest as attributes (`<scr!pt/>` is `scr` with an attribute `!pt`, a by-product of JS tokens);
+Astro's compiler ends a tag name at a character no JSX name holds, reading the rest as attributes (`<scr!pt/>` is `scr` with an attribute `!pt`),
+and an attribute name at a `<` (`<a b<=c>` is `b`, then `<` valued `c`), by-products of JS tokens;
 printed as written, the name reads to Astro as it did.
 No valid template uses them, and reading them as browsers do keeps every dialect on one rule.
 `decided by: 3 for tag names in HTML (the tokenizer reads them without an error), 4 for the rest, representation in Astro`
@@ -486,15 +487,15 @@ A by-product of stepping over the `>` with the JS lexer; withastro/oxc#13 would 
 
 ### Source the compiler drops
 
-Ours: an error: an end tag no open element takes (`<p>a</p></p><b>after</b>`), an unterminated comment.
+Ours: an error: an end tag no open element takes (`<p>a</p></p><b>after</b>`), an unterminated comment, a `}` no expression takes (`a}`).
 Astro's compiler drops the rest of the component after the end tag, without an error,
-and an unterminated comment through its first `>` and the text after it, or to the end.
-By-products: the root has no check for an end tag no element takes, and the comment's recovery leaves the text after it to the root's;
-withastro/oxc#13 would report the end tag.
+an unterminated comment through its first `>` and the text after it, or to the end, and a `}` with the text after it up to the next `<` (`a}b` drops `}b`).
+By-products: the root has no check for an end tag no element takes, and the comment's and the `}`'s recovery leave the text after them to the root's;
+withastro/oxc#13 would report the end tag and read the `}` as text.
 Reading so would drop the source from the output.
 `dialects.ts` reads a drop as the compiler's error, but a void element's end tag and the text after `<script/>`.
 `decided by: 4 (the shared reading; the compiler's would drop source)`
-`fixture: astro/stray-end-tag.astro`, `fixture: astro/unterminated-comment.astro`
+`fixture: astro/stray-end-tag.astro`, `fixture: astro/unterminated-comment.astro`, `fixture: astro/stray-brace.astro`
 
 ### Quotes and slashes in start tags
 
@@ -507,6 +508,25 @@ Rare shapes, which reading as the compiler does would take a branch each for.
 `decided by: 3, cost`
 `fixture: astro/quote-in-attribute-name.astro`, `fixture: astro/slash-in-start-tag.astro`
 `runner: quote in an attribute name`, `runner: slash in a start tag`
+
+### Raw text without its end tag
+
+Ours: an error, as an element without its end tag is (`<p><script><div>x</div></p>`).
+In an element, Astro's compiler reads the element empty and the markup after it as markup, dropping the whitespace before that markup (`<p><script> <div/></p>`),
+and reports text after it (`<p><script>a</p>`); outside one, it reports it.
+The compiler's reading is a by-product of its raw text path, which takes the next two tokens as the end tag's `</` without checking that `</name` was found; withastro/oxc#13 would report it.
+A rare shape, which reading as the compiler does would take a branch for, and a printer would print with an end tag the compiler then reads.
+`decided by: 3, cost`
+`fixture: astro/raw-text-without-end-tag.astro`
+`runner: raw text without its end tag`
+
+### An attribute's expression without JS
+
+Ours: kept as written (`<a {}>`, `<a {/* c */}>`), an `AttributeKind::AstroExpression` with an empty or comment-only `code`.
+Astro's compiler drops it; printed as written, the output drops it again.
+`dialects.ts` drops it from our signature.
+`decided by: representation`
+`fixture: astro/attribute-expressions.astro`
 
 ### Raw text end tag with a slash or less-than sign
 

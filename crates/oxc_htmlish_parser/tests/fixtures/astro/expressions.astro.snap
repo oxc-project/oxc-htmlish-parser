@@ -1,0 +1,76 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root sfc=false
+  AstroFrontmatter code=[3..23] "\nconst xs = [1, 2];\n"
+  Text [26..27] "\n" (nl|nl)
+  Element [28..30] "ul" Html end_tag=[86..91] "</ul>"
+    AstroExpression [31..86] "{xs.map((x) => <li class={x > 1 ? \"b\" : \"a\"}>{x}</li>)}" code=[32..85] "xs.map((x) => <li class={x > 1 ? \"b\" : \"a\"}>{x}</li>)"
+      AstroChunk [46..84] "<li class={x > 1 ? \"b\" : \"a\"}>{x}</li>"
+        Element [47..49] "li" Html end_tag=[79..84] "</li>"
+          @[50..55] "class" ={ [57..74] "x > 1 ? \"b\" : \"a\"" expression
+            AstroExpression [56..75] "{x > 1 ? \"b\" : \"a\"}" code=[57..74] "x > 1 ? \"b\" : \"a\""
+          AstroExpression [76..79] "{x}" code=[77..78] "x"
+  Text [91..92] "\n" (nl|nl)
+  AstroExpression [92..113] "{a ? <b/> : <c>x</c>}" code=[93..112] "a ? <b/> : <c>x</c>"
+    AstroChunk [97..101] "<b/>"
+      Element [98..99] "b" Html self_closing no_end_tag span_end=101
+    AstroChunk [104..112] "<c>x</c>"
+      Element [105..106] "c" Html end_tag=[108..112] "</c>"
+        Text [107..108] "x" (-|-) content=[107..108] "x"
+  Text [113..114] "\n" (nl|nl)
+  AstroExpression [114..143] "{a && <p/> <!-- c -->\n  <q/>}" code=[115..142] "a && <p/> <!-- c -->\n  <q/>"
+    AstroChunk [120..142] "<p/> <!-- c -->\n  <q/>"
+      Element [121..122] "p" Html self_closing no_end_tag span_end=124
+      Text [124..125] " " (sp|sp)
+      Comment content=[129..132] " c "
+      Text [135..138] "\n  " (nl|nl)
+      Element [139..140] "q" Html self_closing no_end_tag span_end=142
+  Text [143..144] "\n" (nl|nl)
+  AstroExpression [144..155] "{<a/> && b}" code=[145..154] "<a/> && b" markup
+    AstroChunk [145..154] "<a/> && b"
+      Element [146..147] "a" Html self_closing no_end_tag span_end=149
+      Text [149..154] " && b" (sp|-) content=[150..154] "&& b"
+  Text [155..156] "\n" (nl|nl)
+  AstroExpression [156..171] "{ /* c */ <a/>}" code=[157..170] " /* c */ <a/>" markup
+    AstroChunk [166..170] "<a/>"
+      Element [167..168] "a" Html self_closing no_end_tag span_end=170
+  Text [171..172] "\n" (nl|nl)
+  AstroExpression [172..208] "{\"}\" + '<p>' + `${a}}` + /}/.source}" code=[173..207] "\"}\" + '<p>' + `${a}}` + /}/.source"
+  Text [208..209] "\n" (nl|nl)
+  AstroExpression [209..220] "{a / b < c}" code=[210..219] "a / b < c"
+  AstroExpression [220..230] "{a.in < b}" code=[221..229] "a.in < b"
+  AstroExpression [230..243] "{typeof <i/>}" code=[231..242] "typeof <i/>"
+    AstroChunk [238..242] "<i/>"
+      Element [239..240] "i" Html self_closing no_end_tag span_end=242
+  Text [243..244] "\n" (nl|nl)
+  AstroExpression [244..269] "{a ? <T,>(x: T) => x : b}" code=[245..268] "a ? <T,>(x: T) => x : b"
+  Text [269..270] "\n" (nl|nl)
+  AstroExpression [270..279] "{a // }\n}" code=[271..278] "a // }\n"
+  Text [279..280] "\n" (nl|nl)
+  AstroExpression [280..305] "{a && <日本>x</日本>}" code=[281..304] "a && <日本>x</日本>"
+    AstroChunk [286..304] "<日本>x</日本>"
+      Element [287..293] "日本" Html end_tag=[295..304] "</日本>"
+        Text [294..295] "x" (-|-) content=[294..295] "x"
+  Text [305..306] "\n" (nl|nl)
+  AstroExpression [306..339] "{a && <p>{b && <i>{\"}\"}</i>}</p>}" code=[307..338] "a && <p>{b && <i>{\"}\"}</i>}</p>"
+    AstroChunk [312..338] "<p>{b && <i>{\"}\"}</i>}</p>"
+      Element [313..314] "p" Html end_tag=[334..338] "</p>"
+        AstroExpression [315..334] "{b && <i>{\"}\"}</i>}" code=[316..333] "b && <i>{\"}\"}</i>"
+          AstroChunk [321..333] "<i>{\"}\"}</i>"
+            Element [322..323] "i" Html end_tag=[329..333] "</i>"
+              AstroExpression [324..329] "{\"}\"}" code=[325..328] "\"}\""
+  Text [339..340] "\n" (nl|nl)
+  Element [341..345] "math" MathMl end_tag=[378..385] "</math>"
+    Element [347..349] "mi" MathMl end_tag=[353..358] "</mi>"
+      Text [350..353] "{x}" (-|-) content=[350..353] "{x}"
+    Element [359..361] "mi" MathMl self_closing no_end_tag span_end=378
+      @[362..363] "a" ={ [365..375] "<p>{x}</p>" expression
+        AstroExpression [364..376] "{<p>{x}</p>}" code=[365..375] "<p>{x}</p>"
+          AstroChunk [365..375] "<p>{x}</p>"
+            Element [366..367] "p" MathMl end_tag=[371..375] "</p>"
+              Text [368..371] "{x}" (-|-) content=[368..371] "{x}"
+  Text [385..389] "{y}\n" (-|nl) content=[385..388] "{y}"
+  Element [390..391] "p" Html end_tag=[395..399] "</p>"
+    AstroExpression [392..395] "{z}" code=[393..394] "z"
+  Text [399..400] "\n" (nl|nl)

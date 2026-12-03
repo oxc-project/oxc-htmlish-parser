@@ -32,6 +32,22 @@ pub fn check(root: &Root<'_>, id: NodeId) -> Result<(), String> {
                 // A new kind lists its own parts here
                 let parts: Vec<Span> = match &attribute.kind {
                     AttributeKind::Plain | AttributeKind::AngularComment(_) => Vec::new(),
+                    // Its node: the value with its delimiters, or the attribute without one, its parent the element but none of its children
+                    AttributeKind::AstroExpression(expression) => {
+                        let node = &root[*expression];
+                        let delimited = attribute
+                            .value
+                            .map_or(name, |v| Span::new(v.span.start - 1, v.span.end + 1));
+                        if node.parent != Some(id)
+                            || node.span != delimited
+                            || !matches!(node.kind, NodeKind::AstroExpression(_))
+                            || root.children(id).any(|(child, _)| child == *expression)
+                        {
+                            return Err(format!("expression {node:?} of {span:?}"));
+                        }
+                        check(root, *expression)?;
+                        Vec::new()
+                    }
                     AttributeKind::Angular(kind) => {
                         if let AngularAttribute::Template(Some(bindings)) = kind {
                             let parts = bindings.iter().flat_map(|binding| match binding {
@@ -138,6 +154,16 @@ pub fn check(root: &Root<'_>, id: NodeId) -> Result<(), String> {
             Span::new(b.open.end, b.close.map_or(parent.span.end, |c| c.start))
         }
         NodeKind::AngularIcuCase(c) => Span::new(c.open + 1, parent.span.end - 1),
+        NodeKind::AstroExpression(e) => {
+            let chunks = root.children(id).count();
+            if !(parent.span.start <= e.code.start && e.code.end <= parent.span.end)
+                || (e.markup && chunks != 1)
+                || root.children(id).any(|(_, n)| !matches!(n.kind, NodeKind::AstroChunk))
+            {
+                return Err(format!("expression {e:?} in {:?} with {chunks} chunks", parent.span));
+            }
+            e.code
+        }
         _ => parent.span,
     };
     let mut at = inner.start;

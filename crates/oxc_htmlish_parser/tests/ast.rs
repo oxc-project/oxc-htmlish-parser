@@ -176,6 +176,11 @@ impl Printer<'_, '_> {
             NodeKind::Cdata => format!("Cdata {}", q(node.span)),
             NodeKind::EndTag(tag) => format!("EndTag name={}", q(tag.name)),
             NodeKind::AstroFrontmatter(n) => format!("AstroFrontmatter code={}", q(n.code)),
+            NodeKind::AstroExpression(e) => {
+                let markup = if e.markup { " markup" } else { "" };
+                format!("AstroExpression {} code={}{markup}", q(node.span), q(e.code))
+            }
+            NodeKind::AstroChunk => format!("AstroChunk {}", q(node.span)),
             NodeKind::AngularBlock(b) => {
                 let parameters: Vec<_> = b.parameters.iter().map(|p| q(p.span)).collect();
                 let close = b.close.map_or("no_body".to_string(), |c| format!("close={}", q(c)));
@@ -281,11 +286,14 @@ impl Printer<'_, '_> {
                 Quote::None => "",
                 Quote::Single => "'",
                 Quote::Double => "\"",
+                Quote::Brace => "{",
+                Quote::Backtick => "`",
             };
             write!(line, " ={quote} {}", quoted(self.source, value.span)).unwrap();
         }
         match &attribute.kind {
             AttributeKind::Plain => {}
+            AttributeKind::AstroExpression(_) => line.push_str(" expression"),
             AttributeKind::AngularComment(kind) => write!(line, " comment({kind:?})").unwrap(),
             AttributeKind::Angular(kind) => {
                 let name = match kind {
@@ -387,6 +395,11 @@ impl Printer<'_, '_> {
             }
         }
         self.line(&line);
+        if let AttributeKind::AstroExpression(expression) = attribute.kind {
+            self.depth += 1;
+            self.node(expression);
+            self.depth -= 1;
+        }
     }
 }
 

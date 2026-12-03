@@ -54,8 +54,12 @@ pub enum DiagnosticKind {
     InvalidIcu,
     /// Astro: an element without its end tag (`<p>a`), which its compiler reports.
     UnclosedElement,
-    /// Astro: an expression (`{a}`, an attribute's `{a}` or `` `a` ``), or a `}`: not parsed yet.
-    AstroExpression,
+    /// Astro: an expression's `{` without its `}`, or a template literal value's backtick without its own.
+    UnterminatedExpression,
+    /// Astro: a `}` that closes no expression.
+    UnexpectedBrace,
+    /// Astro: a fragment (`<>`), not parsed yet.
+    AstroFragment,
 }
 
 impl Display for Diagnostic {
@@ -79,7 +83,9 @@ impl Display for Diagnostic {
             DiagnosticKind::IncompleteLet => "incomplete @let declaration",
             DiagnosticKind::InvalidIcu => "invalid ICU message",
             DiagnosticKind::UnclosedElement => "element without its end tag",
-            DiagnosticKind::AstroExpression => "Astro expressions are not parsed yet",
+            DiagnosticKind::UnterminatedExpression => "unterminated expression",
+            DiagnosticKind::UnexpectedBrace => "unexpected `}`",
+            DiagnosticKind::AstroFragment => "Astro fragments are not parsed yet",
         };
         write!(f, "{message} at {}..{}", self.span.start, self.span.end)
     }

@@ -17,6 +17,8 @@
 //! - `["l", name, value]`: Angular `@let`
 //! - `["icu", expression, type, cases]`, `["case", value, children]`: Angular ICU expression
 //! - `["fm", code]`: Astro's frontmatter, between its fences
+//! - `["{", code, chunks]`: an Astro expression, each chunk a `\0` in `code` and its nodes in `chunks`;
+//!   an attribute's is its value, the name `null` for one without (`{a}`, `{...a}`)
 
 #[path = "../../../crates/oxc_htmlish_parser/tests/check/mod.rs"]
 mod check;
@@ -130,7 +132,23 @@ fn node(source: &str, root: &Root<'_>, id: NodeId) -> Value {
             json!(["case", n.value.slice(source), children(source, root, id)])
         }
         NodeKind::AstroFrontmatter(n) => json!(["fm", n.code.slice(source)]),
+        NodeKind::AstroExpression(_) => astro_expression(source, root, id),
+        NodeKind::AstroChunk => unreachable!("in an expression"),
     }
+}
+
+fn astro_expression(source: &str, root: &Root<'_>, id: NodeId) -> Value {
+    let NodeKind::AstroExpression(e) = root[id].kind else { unreachable!() };
+    let (mut code, mut at) = (String::new(), e.code.start);
+    let mut chunks = vec![];
+    for (chunk, node) in root.children(id) {
+        code.push_str(&source[at as usize..node.span.start as usize]);
+        code.push('\0');
+        at = node.span.end;
+        chunks.push(children(source, root, chunk));
+    }
+    code.push_str(&source[at as usize..e.code.end as usize]);
+    json!(["{", code, chunks])
 }
 
 /// `[item, expression, track, [[name, value], …], alias]` from a block's parameters, each `null` when none.
@@ -258,6 +276,9 @@ fn element(source: &str, root: &Root<'_>, id: NodeId, el: &Element<'_>) -> Value
             let name = a.name.slice(source);
             let value = a.value.map(|v| v.span.slice(source));
             match &a.kind {
+                AttributeKind::AstroExpression(e) => {
+                    json!([a.value.map(|_| name), astro_expression(source, root, *e)])
+                }
                 AttributeKind::Angular(AngularAttribute::Interpolation(expressions)) => {
                     let texts: Vec<&str> =
                         expressions.iter().map(|e| e.expression.slice(source)).collect();
