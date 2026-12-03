@@ -14,7 +14,7 @@ Parse behavior targets each dialect's oracle (not the spec), judged against its 
 | xhtml | html's | html's, but an XML parser closes every element at `/>` |
 | vue | `@vue/compiler-dom` 3.5.44 `parse`, in SFC mode | its `compile` of the root `<template>`'s content |
 | angular | `@angular/compiler` 22.2.5 `HtmlParser`, its `parseTemplate`'s readings of `@for`, `@if`, `@defer`'s triggers and microsyntax, and its expression parser's of `{{ }}`, `[x]`, `[(x)]`, `(x)`, `*x`, `{{ }}` in an attribute's value, block parameters and `@let` (pipes, comments, an action's statements) | its `parseTemplate` |
-| astro | `@astrojs/compiler-rs` 0.5.3 `parse`, what it drops read as its error | its `transform` |
+| astro | `@astrojs/compiler-rs` 0.5.3 `parse` (its parser: `withastro/oxc` at `e5e100abf`, the rev 0.5.3 pins), what it drops read as its error | its `transform` |
 
 - xhtml has no `probe` or differential entry: it reads as html but at `/>`, where it follows the oracle.
 - A parse the oracle accepts may still fail to compile (a `<script>` in a Vue template): the norm's step is what "without an error" means.
@@ -60,6 +60,9 @@ Decide a reading in order; the first step that applies settles it:
      Vue's compiler nests `<option>a<option>`, since `<option>a<option>b</option></option>` is valid there, so ours nests it too.
 
 In Vue, Angular and Astro the oracle is the norm: step 2 never applies, and a difference from the oracle is decided by 1, 3, 4 or `representation`.
+An accident is still the oracle's reading there, but an Astro entry says whether its compiler means it or it is a by-product,
+from its parser's source at the pinned rev (`withastro/oxc`), and names an open upstream fix that would change it:
+a by-product may go away at the next bump.
 When unsure which step applies, keep the oracle's reading: a drop needs grounds, a keep does not.
 
 Every drop is an entry in `DIVERGENCES.md` naming the deciding step (`decided by:`), its fixtures (`fixture:`)
@@ -137,3 +140,5 @@ CI (`.github/workflows`) runs check, test, clippy and doc, and `differential.yml
 - Before committing a change to how a shape is read, run `compare` (`--list <file>` for large corpora) on local repos:
   a file that parsed and now fails is a regression to explain, and a template language in `.html` (Nunjucks, Askama, ...)
   shows what a reading does to source a printer must not alter.
+- A new dialect (or oracle) also runs `differential-files` on a corpus of real files (`xargs -n` for thousands):
+  the token soups never form some shapes real files hold, and an oracle's bugs show up there first.

@@ -23,13 +23,12 @@ Ours: `<` and `=` are part of tag names, attribute names and Vue directive argum
 `angular-html-parser` reports these (or splits off an attribute without a name), and Vue a `<` in a plain attribute name.
 Angular's compiler ends a tag name at `= < ' "` too, reading the rest as attributes or text (`<div=a=b>` is a `div`), or reports it;
 printed as written, the name reads to Angular as it did.
-Astro's compiler ends a tag name at a character no JSX name holds, reading the rest as attributes (`<scr!pt/>` is `scr` with an attribute `!pt`),
-and reads `<script->` as a script with an attribute `-`, its content raw text;
+Astro's compiler ends a tag name at a character no JSX name holds, reading the rest as attributes (`<scr!pt/>` is `scr` with an attribute `!pt`, a by-product of JS tokens);
 printed as written, the name reads to Astro as it did.
 No valid template uses them, and reading them as browsers do keeps every dialect on one rule.
-`decided by: 3 for tag names in HTML (the tokenizer reads them without an error), 4 for the rest`
+`decided by: 3 for tag names in HTML (the tokenizer reads them without an error), 4 for the rest, representation in Astro`
 `fixture: html/markup.html`, `fixture: vue/template.vue`, `fixture: astro/markup.astro`
-`runner: punctuation in a name`, `runner: <script->`
+`runner: punctuation in a name`
 
 ### End tag without a name
 
@@ -169,8 +168,9 @@ Ours: raw text closes only at `</` followed right away by its name, as in the HT
 
 Prettier prints the first end tag `</style`, which closes the style there for browsers.
 The end tag then runs to its first `>`, as any end tag does (`</script foo>` closes the script).
+Astro's compiler closes it at `</` and its name as written, whatever follows the name (`</scriptx>` closes the script, its `x` ignored), and so does ours.
 `decided by: 1`
-`fixture: html/raw-text.html`, `fixture: angular/compiler-readings.html`
+`fixture: html/raw-text.html`, `fixture: angular/compiler-readings.html`, `fixture: astro/markup.astro`
 `runner: raw text end after whitespace`
 
 ### Equals sign before an attribute name
@@ -448,8 +448,10 @@ Printed as written, the output reads to Vue as the input did.
 ### Void element end tags
 
 Ours: an end tag of a void element (`</br>`) is text, kept as written: `a</br>b` is the text `a</br>b`.
-Vue and Astro drop the tag and join the text around it (`ab`).
-Its characters stay in ours, where a printer breaks a line only at whitespace (in `</br >` too), which Vue and Astro condense as before.
+Vue drops the tag and joins the text around it (`ab`);
+Astro's compiler drops the rest of the component after it at the root, as after any end tag no element takes (a by-product, which withastro/oxc#13 would report),
+and reports it inside an element.
+Its characters stay in ours, where a printer breaks a line only at whitespace (in `</br >` too), which Vue condenses as before.
 HTML and Angular report it (the last section).
 `decided by: 3, representation`
 `fixture: vue/compiler-readings.vue`, `fixture: astro/markup.astro`
@@ -457,11 +459,17 @@ HTML and Angular report it (the last section).
 
 ## Astro
 
+Most of the compiler's readings below are by-products of its parser (`withastro/oxc` at the pinned rev), not readings it means:
+a path that steps over a token with the JS lexer and does not go back to reading JSX children leaves the text after it to the root's recovery,
+which skips it to the next `<` ("If we get something unexpected, try to continue").
+An entry says which it is; one the open withastro/oxc#13 would change says so too, for the next bump of the oracle.
+
 ### Bogus comments and CDATA in Astro
 
 Ours: what `<!` opens without a comment, a CDATA section included, is a bogus comment up to its `>`, as in the HTML tokenizer (`<!x>`, `<![CDATA[a]]>`);
 `<?` opens nothing, as Astro reads it (`<?xml ?>` is text).
-Astro's compiler reads the same span as a doctype.
+Astro's compiler reads the same span as a doctype, and reports it inside an element (`<p><!x></p>`), where ours reads it as at the root;
+in an expression's markup it skips it. A by-product: three paths read `<!`, each its own way.
 Printed as written, the output reads to Astro as the input did.
 `dialects.ts` reads them as doctypes in our signature.
 `decided by: representation`
@@ -470,7 +478,8 @@ Printed as written, the output reads to Astro as the input did.
 ### Text after a self-closed script
 
 Ours: text, kept as written: `<script/>a<b>` is a script, the text `a`, then a `b`.
-Astro's compiler drops the text up to the next `<`; printed as written, the output drops it again.
+Astro's compiler drops the text up to the next `<`, and reports it inside an element instead (`<p><script/>a</p>`); printed as written, the output drops it again.
+A by-product of stepping over the `>` with the JS lexer; withastro/oxc#13 would keep the text.
 `decided by: 3, representation`
 `fixture: astro/markup.astro`
 `runner: text after <script/>`
@@ -480,6 +489,8 @@ Astro's compiler drops the text up to the next `<`; printed as written, the outp
 Ours: an error: an end tag no open element takes (`<p>a</p></p><b>after</b>`), an unterminated comment.
 Astro's compiler drops the rest of the component after the end tag, without an error,
 and an unterminated comment through its first `>` and the text after it, or to the end.
+By-products: the root has no check for an end tag no element takes, and the comment's recovery leaves the text after it to the root's;
+withastro/oxc#13 would report the end tag.
 Reading so would drop the source from the output.
 `dialects.ts` reads a drop as the compiler's error, but a void element's end tag and the text after `<script/>`.
 `decided by: 4 (the shared reading; the compiler's would drop source)`
@@ -488,8 +499,10 @@ Reading so would drop the source from the output.
 ### Quotes and slashes in start tags
 
 Ours: an error, as in the other dialects (DIVERGENCES.md#quotes-in-attribute-names, DIVERGENCES.md#slash-in-a-start-tag).
-Astro's compiler reads a quote as part of an attribute name (`<a b"c>`), and a `/` that no `>` follows as an attribute named `/` before a `=` (`<a c/=d>`),
-skips it, or self-closes the element there and drops what follows (`<a / b>x</a>`).
+Astro's compiler reads a quote as part of an attribute name (`<a b"c>`), a `/` before a `=` as an attribute named `/` (`<a c/=d>`),
+and a `/` before whitespace and a `>` as the end of a self-closing start tag, dropping the element's end tag (`<a / >x</a>`).
+The quote is meant; `/=` is a by-product of JS tokens (one token, which the attribute loop does not stop at);
+`/ >` is JSX's start tag, the end tag dropped as in DIVERGENCES.md#source-the-compiler-drops.
 Rare shapes, which reading as the compiler does would take a branch each for.
 `decided by: 3, cost`
 `fixture: astro/quote-in-attribute-name.astro`, `fixture: astro/slash-in-start-tag.astro`
@@ -500,6 +513,7 @@ Rare shapes, which reading as the compiler does would take a branch each for.
 Ours: an error, a `<` or `/` between a raw text element's end tag name and its `>` (`</script/>`, `</scriptx<b>`).
 Astro's compiler ends the end tag there inside an element, reading the rest as text (`<p><script>a</script/>b</p>` holds the text `>b`),
 and at its `>` outside one (`<script>a</script/>b`).
+A by-product: the two places read the end tag apart, and neither expects a `/`.
 A printer prints the end tag `</script>`, which would turn the text into the tag's end.
 `decided by: 3, cost`
 `fixture: astro/raw-text-end-tag.astro`

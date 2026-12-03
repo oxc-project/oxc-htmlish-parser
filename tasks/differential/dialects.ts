@@ -940,8 +940,6 @@ export const DIALECTS: Record<string, DialectSpec> = {
       "< or / in a raw end tag": /<\/(?:script|style)[^>]*[</]/,
       // We report a `/` no `>` follows in a start tag (DIVERGENCES.md#slash-in-a-start-tag); it reads one as an attribute name or skips it.
       "slash in a start tag": new RegExp(`${IN_START_TAG}\\/(?!>)`),
-      // We read `<script->` as an element named `script-`; it reads a `script` with an attribute `-`, or reports it.
-      "<script->": /<(?:script|style)-/,
     },
     pending: {
       "expression": /[{}]|=\s*`/,
