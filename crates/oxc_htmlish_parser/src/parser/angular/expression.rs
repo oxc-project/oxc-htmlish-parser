@@ -7,10 +7,7 @@ use oxc_allocator::{Allocator, ArenaBox, ArenaVec};
 
 use super::string_step;
 use crate::{
-    ast::{
-        AngularAction, AngularCode, AngularExpression, AngularNestedPipe, AngularNestedPipeParent,
-        AngularPipe,
-    },
+    ast::{AngularAction, AngularCode, AngularExpression, AngularNestedPipe, AngularPipe},
     span::{Span, span},
 };
 
@@ -124,31 +121,16 @@ impl<'s> Code<'s> {
         })
     }
 
-    /// The tokens in `[first, end)` as an action's statement, which no pipe follows; `None` when there are none.
-    fn statement<'a>(
-        &self,
-        allocator: &'a Allocator,
-        first: usize,
-        end: usize,
-    ) -> Option<AngularCode<'a>> {
-        Some(AngularCode {
-            span: self.span(first, end)?,
-            conditional: false,
-            nested: ArenaVec::new_in(&allocator),
-        })
-    }
-
-    /// The tokens in `[first, end)` as a piece of code; `None` when there are none, or where Angular reports an error in a nested pipe.
+    /// The tokens in `[first, end)` as a piece of code or an action's statement;
+    /// `None` when there are none, or where Angular reports an error in a nested pipe.
     fn piece<'a>(
         &self,
         allocator: &'a Allocator,
         first: usize,
         end: usize,
     ) -> Option<AngularCode<'a>> {
-        let tokens = &self.tokens[first..end];
         Some(AngularCode {
             span: self.span(first, end)?,
-            conditional: tokens.iter().any(|t| t.is(Kind::Operator, "?")) && is_conditional(tokens),
             nested: self.nested(allocator, first, end)?,
         })
     }
@@ -171,31 +153,21 @@ impl<'s> Code<'s> {
         // The outermost ones found so far, read once the scan ends: an inner one is read with the outer
         let mut found: Vec<Found> = vec![];
         let mut stack: Vec<Element> = vec![];
-        // The `?`s at the root whose `:` is yet to come, and the last conditional `:` seen
-        let mut root_questions = 0u32;
-        let mut conditional_colon: Option<usize> = None;
         for i in first..end {
             let t = tokens[i];
             match t.kind {
                 Kind::Character(c @ (b'(' | b'[' | b'{')) => {
-                    // A call's arguments and an index follow a value (`a(b)`, `a!(b)`, `a?.(b)`); an array and parens around an expression do not
-                    let after_value = self.follows_value(i, first)
-                        || (i > first && tokens[i - 1].is(Kind::Operator, "?."));
-                    let call = c == b'(' && after_value;
-                    // Parens right after a conditional's `?` or `:` are one of its branches
-                    let in_conditional = i > first
-                        && (tokens[i - 1].is(Kind::Operator, "?")
-                            || conditional_colon == Some(i - 1));
-                    let mut element =
-                        Element::new(i, i, c == b'(' && !after_value, c == b'{', call);
-                    element.in_conditional = in_conditional;
-                    stack.push(element);
+                    // A call's arguments follow a value (`a(b)`, `a!(b)`, `a?.(b)`); parens around an expression do not
+                    let group = c == b'('
+                        && !(self.follows_value(i, first)
+                            || (i > first && tokens[i - 1].is(Kind::Operator, "?.")));
+                    stack.push(Element::new(i, i, group, c == b'{'));
                 }
                 Kind::Character(b')' | b']' | b'}') => {
                     let element = stack.pop()?;
-                    // The element its parens are all of: of a call's arguments, an index or an array, which Angular reads the pipe without them,
-                    // or an object's value (whose parens Prettier prints) or a spread's (`...` before them), whose stay as written
-                    let all_of = stack.last().filter(|outer| {
+                    // Its parens are all of an argument, an index or an array's element, which Angular reads the pipe without;
+                    // an object's value's (Prettier prints them) and a spread's (`...` before them) stay as written
+                    let alone = stack.last().is_some_and(|outer| {
                         element.group
                             && !outer.group
                             && outer.start == Some(element.open)
@@ -204,61 +176,24 @@ impl<'s> Code<'s> {
                                 tokens[i + 1].kind,
                                 Kind::Character(b',' | b')' | b']' | b'}')
                             )
+                            && !outer.object
+                            && !self.after_spread(element.open)
                     });
-                    let kept =
-                        all_of.is_some_and(|outer| outer.object || self.after_spread(element.open));
-                    // An object's last value (its `}` checked, as brackets may not match: `{a: b)`), or parens all of one
-                    let last_value = (element.object && tokens[i].is_char(b'}'))
-                        || (kept && self.ends_object(i + 1));
-                    // Only for parens `close` keeps: a pipe in them, not a conditional's branch nor all of an element
-                    let parent = if element.group
-                        && element.pipe
-                        && !element.conditional
-                        && (all_of.is_none() || kept)
-                    {
-                        let object_value = all_of.is_some_and(|outer| outer.object)
-                            && !self.after_spread(element.open);
-                        self.parent(&element, i, stack.last(), object_value, first, end)
-                    } else {
-                        AngularNestedPipeParent::Other
-                    };
-                    self.close(
-                        &element,
-                        i,
-                        all_of.is_some() && !kept,
-                        last_value,
-                        parent,
-                        &mut found,
-                    )?;
+                    self.close(&element, i, alone, &mut found)?;
                 }
                 Kind::Character(b',') => {
                     if let Some(element) = stack.last_mut() {
-                        let last_value = element.object && self.ends_object(i);
-                        self.close(
-                            element,
-                            i,
-                            false,
-                            last_value,
-                            AngularNestedPipeParent::Other,
-                            &mut found,
-                        )?;
+                        self.close(element, i, false, &mut found)?;
                         element.next(i);
                     }
                 }
+                // An object's value starts at its key's `:`
                 Kind::Character(b':') => {
-                    let questions = match stack.last_mut() {
-                        Some(element) if element.object && element.start.is_none() => {
-                            element.start = Some(i + 1);
-                            None
-                        }
-                        level => Some(level.map_or(&mut root_questions, |e| &mut e.questions)),
-                    };
-                    // A conditional's `:`, which ends its `?`'s branch
-                    if let Some(questions) = questions
-                        && *questions > 0
+                    if let Some(element) = stack.last_mut()
+                        && element.object
+                        && element.start.is_none()
                     {
-                        *questions -= 1;
-                        conditional_colon = Some(i);
+                        element.start = Some(i + 1);
                     }
                 }
                 Kind::Operator if t.text == "|" => {
@@ -283,67 +218,15 @@ impl<'s> Code<'s> {
                     {
                         element.conditional = true;
                     }
-                    *stack.last_mut().map_or(&mut root_questions, |e| &mut e.questions) += 1;
                 }
                 _ => {}
             }
         }
-        for Found { span, parens, last_value, spread, inner } in found {
+        for Found { span, inner } in found {
             let expression = expression(allocator, self.source, inner, self.decoded)?;
-            nested.push(AngularNestedPipe { span, parens, last_value, spread, expression });
+            nested.push(AngularNestedPipe { span, parens: span != inner, expression });
         }
         Some(nested)
-    }
-
-    /// What the parens of `element`, closed at `close`, are part of ([`AngularNestedPipe::parens`]), in the tokens in `[first, end)`:
-    /// what follows them binds first (`!(a | p).b` is a member's object), then what precedes them.
-    /// `level`: the element they are in, `None` at the root; `object_value`: they are all of an object's value.
-    fn parent(
-        &self,
-        element: &Element,
-        close: usize,
-        level: Option<&Element>,
-        object_value: bool,
-        first: usize,
-        end: usize,
-    ) -> AngularNestedPipeParent {
-        let t = |at: usize| (first..end).contains(&at).then(|| self.tokens[at]);
-        let call_argument = level.is_some_and(|level| level.call);
-        let after = t(close + 1);
-        let optional = after.is_some_and(|a| a.is(Kind::Operator, "?."));
-        let next = if optional { t(close + 2) } else { after };
-        match next {
-            Some(n) if n.is_char(b'(') => return AngularNestedPipeParent::Callee,
-            Some(n) if n.is_char(b'[') => {
-                return AngularNestedPipeParent::MemberObject { computed: true };
-            }
-            Some(n) if n.is_char(b'.') || (optional && n.kind == Kind::Identifier) => {
-                return AngularNestedPipeParent::MemberObject { computed: false };
-            }
-            _ => {}
-        }
-        // All of an operand: nothing binds them on either side (`c ? (a | p) : d`, not `c ? (a | p) + 1 : d`)
-        let before = (element.open > first).then(|| self.tokens[element.open - 1]);
-        let starts = before.is_none_or(|b| {
-            matches!(b.kind, Kind::Character(b'(' | b'[' | b'{' | b',' | b':'))
-                || b.is(Kind::Operator, "?")
-        });
-        let ends = after.is_none_or(|a| {
-            matches!(a.kind, Kind::Character(b')' | b']' | b'}' | b',' | b':' | b';'))
-                || a.is(Kind::Operator, "|")
-        });
-        // A prefix one: no value before it (`a - (b | p)` is a binary's)
-        if before.is_some_and(|b| b.is_prefix() && !self.follows_value(element.open - 1, first)) {
-            AngularNestedPipeParent::UnaryArgument
-        } else if (element.in_conditional && ends)
-            || (starts && after.is_some_and(|a| a.is(Kind::Operator, "?")))
-        {
-            AngularNestedPipeParent::Conditional { call_argument }
-        } else if object_value {
-            AngularNestedPipeParent::ObjectValue
-        } else {
-            AngularNestedPipeParent::Other
-        }
     }
 
     /// The token `at`, in the tokens from `first`, follows a value: what a call's arguments, an index or a postfix `!` follow,
@@ -366,14 +249,6 @@ impl<'s> Code<'s> {
         at > 0 && self.tokens[at - 1].is(Kind::Operator, "...")
     }
 
-    /// The token `at` ends an object's last value: its `}`, or a trailing `,` before it, which a flat object drops.
-    fn ends_object(&self, at: usize) -> bool {
-        let t = |at: usize| self.tokens.get(at);
-        t(at).is_some_and(|t| t.is_char(b'}'))
-            || (t(at).is_some_and(|t| t.is_char(b','))
-                && t(at + 1).is_some_and(|t| t.is_char(b'}')))
-    }
-
     /// Ends `element` at the token `end` (its `,` or closing bracket): one with a pipe goes in `found`, the ones inside it out.
     /// `alone`: its parens are all of the element they are in, which Angular reads the pipe without too.
     fn close(
@@ -381,8 +256,6 @@ impl<'s> Code<'s> {
         element: &Element,
         end: usize,
         alone: bool,
-        last_value: bool,
-        parent: AngularNestedPipeParent,
         found: &mut Vec<Found>,
     ) -> Option<()> {
         let Some(start) = element.start.filter(|_| element.pipe && !element.conditional) else {
@@ -390,24 +263,19 @@ impl<'s> Code<'s> {
         };
         let inner = self.span(start, end)?;
         // Parens Angular reads it without too stay in the code, which JS drops around a name
-        let in_parens = element.group && !alone;
-        let span = if in_parens { self.span(element.open, end + 1)? } else { inner };
-        let spread = self.after_spread(if in_parens { element.open } else { start });
+        let span = if element.group && !alone { self.span(element.open, end + 1)? } else { inner };
         while found.last().is_some_and(|f| f.span.start >= span.start) {
             found.pop();
         }
-        let parens = in_parens.then_some(parent);
-        found.push(Found { span, parens, last_value, spread, inner });
+        found.push(Found { span, inner });
         Some(())
     }
 }
 
 /// An outermost nested pipe found, read after the scan ([`Code::nested`]).
 struct Found {
+    /// Its parens too, where it keeps them
     span: Span,
-    parens: Option<AngularNestedPipeParent>,
-    last_value: bool,
-    spread: bool,
     /// The expression's
     inner: Span,
 }
@@ -422,17 +290,11 @@ struct Element {
     start: Option<usize>,
     pipe: bool,
     conditional: bool,
-    /// `(` after a value: a call's arguments
-    call: bool,
-    /// The `?`s in it whose `:` is yet to come
-    questions: u32,
-    /// It opens right after a conditional's `?` or `:`
-    in_conditional: bool,
 }
 
 impl Element {
     /// From the bracket `open`, its first element past `from` (an object's starts at a key's `:`).
-    fn new(open: usize, from: usize, group: bool, object: bool, call: bool) -> Self {
+    fn new(open: usize, from: usize, group: bool, object: bool) -> Self {
         Self {
             open,
             group,
@@ -440,15 +302,12 @@ impl Element {
             start: (!object).then_some(from + 1),
             pipe: false,
             conditional: false,
-            call,
-            questions: 0,
-            in_conditional: false,
         }
     }
 
     /// The next one, after the `,` at `at`.
     fn next(&mut self, at: usize) {
-        *self = Self::new(self.open, at, self.group, self.object, self.call);
+        *self = Self::new(self.open, at, self.group, self.object);
     }
 }
 
@@ -470,7 +329,7 @@ pub fn action<'a>(
             // `Cannot have a pipe in an action expression`, anywhere in it
             Kind::Operator if t.text == "|" => return None,
             Kind::Character(b';') if depth == 0 => {
-                statements.extend(code.statement(allocator, first, i));
+                statements.extend(code.piece(allocator, first, i));
                 first = i + 1;
             }
             _ => {}
@@ -479,7 +338,7 @@ pub fn action<'a>(
     if depth > 0 {
         return None;
     }
-    statements.extend(code.statement(allocator, first, code.tokens.len()));
+    statements.extend(code.piece(allocator, first, code.tokens.len()));
     if statements.is_empty() && code.comment.is_none() {
         return None;
     }
@@ -548,54 +407,6 @@ pub fn expression<'a>(
         first = end + 1;
     }
     Some(ArenaBox::new_in(AngularExpression { code, pipes, comment: read.comment }, &allocator))
-}
-
-/// Whether the root of `tokens` (a piece's), past parens around all of them, is a conditional:
-/// a `?` at the root, but after an arrow's `=>` or an assignment's operator, which take it (`x => a ? b : c`).
-fn is_conditional(mut tokens: &[Token<'_>]) -> bool {
-    while let [first, inner @ .., last] = tokens
-        && first.is_char(b'(')
-        && last.is_char(b')')
-        && encloses(tokens)
-    {
-        tokens = inner;
-    }
-    let mut depth = 0usize;
-    for t in tokens {
-        match t.kind {
-            Kind::Character(b'(' | b'[' | b'{') => depth += 1,
-            Kind::Character(b')' | b']' | b'}') => depth = depth.saturating_sub(1),
-            Kind::Operator if depth == 0 && t.text == "?" => return true,
-            Kind::Operator if depth == 0 && takes_conditional(t.text) => return false,
-            _ => {}
-        }
-    }
-    false
-}
-
-/// An operator whose right side is an expression a conditional at the root is in (`=>`, `=`, `+=`, …).
-fn takes_conditional(operator: &str) -> bool {
-    operator == "=>"
-        || (operator.ends_with('=')
-            && !matches!(operator, "==" | "===" | "!=" | "!==" | "<=" | ">="))
-}
-
-/// The bracket `tokens` open with closes at their last token (`(a) + (b)` is two).
-fn encloses(tokens: &[Token<'_>]) -> bool {
-    let mut depth = 0usize;
-    for (i, t) in tokens.iter().enumerate() {
-        match t.kind {
-            Kind::Character(b'(' | b'[' | b'{') => depth += 1,
-            Kind::Character(b')' | b']' | b'}') => {
-                depth -= 1;
-                if depth == 0 {
-                    return i + 1 == tokens.len();
-                }
-            }
-            _ => {}
-        }
-    }
-    false
 }
 
 /// Where a comment starts in `s` (Angular's `_commentStart`): the first `//` outside quotes, `` ` `` one too,

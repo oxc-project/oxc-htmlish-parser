@@ -12,8 +12,8 @@ use oxc_htmlish_parser::{
     Allocator, Dialect, Parser, Span,
     ast::{
         AngularAttribute, AngularBlockParameterKind, AngularCode, AngularExpression,
-        AngularNestedPipeParent, AngularTemplateBinding, Attribute, AttributeKind, Content,
-        Interpolation, NodeId, NodeKind, Quote, Root, Whitespace,
+        AngularTemplateBinding, Attribute, AttributeKind, Content, Interpolation, NodeId, NodeKind,
+        Quote, Root, Whitespace,
     },
 };
 
@@ -315,13 +315,7 @@ impl Printer<'_, '_> {
                     let statements: Vec<_> = action
                         .statements
                         .iter()
-                        .map(|s| {
-                            format!(
-                                "{}{:?}",
-                                if s.conditional { "?" } else { "" },
-                                s.span.slice(self.source)
-                            )
-                        })
+                        .map(|s| format!("{:?}", s.span.slice(self.source)))
                         .collect();
                     write!(line, " statements=[{}]", statements.join(", ")).unwrap();
                     if let Some(comment) = action.comment {
@@ -402,18 +396,10 @@ fn quoted(source: &str, span: Span) -> String {
 /// ` code="a" | p["x", "y"] comment="// c"`; a nested pipe after its piece, ` {"(b | q)": code="b" | q[]}`
 fn angular_expression(source: &str, e: &AngularExpression<'_>) -> String {
     let piece = |code: &AngularCode| {
-        let conditional = if code.conditional { "?" } else { "" };
-        let mut out = format!("{conditional}{:?}", code.span.slice(source));
+        let mut out = format!("{:?}", code.span.slice(source));
         for n in &code.nested {
-            let spread = if n.spread { " spread" } else { "" };
-            let parent = match n.parens {
-                None | Some(AngularNestedPipeParent::Other) => String::new(),
-                Some(parent) => format!(" {parent:?}"),
-            };
-            let brace = if n.last_value { " before}" } else { "" };
             let expression = angular_expression(source, &n.expression);
-            write!(out, " {{{:?}{spread}{parent}{brace}:{expression}}}", n.span.slice(source))
-                .unwrap();
+            write!(out, " {{{:?}:{expression}}}", n.span.slice(source)).unwrap();
         }
         out
     };

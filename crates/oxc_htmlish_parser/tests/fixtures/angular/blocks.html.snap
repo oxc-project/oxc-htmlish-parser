@@ -113,7 +113,7 @@ Root sfc=false
     % expression code="a" | p[]
     Text [650..651] " " (sp|sp)
     Block Case name=[652..656] "case" parameters=["[658..667] \"b ? c : d\""] open=[651..670] "@case (b ? c : d) {" close=[670..671] "}"
-      % expression code=?"b ? c : d"
+      % expression code="b ? c : d"
     Text [671..672] " " (sp|sp)
   Text [673..674] "\n" (nl|nl)
   Block For name=[675..678] "for" parameters=["[680..701] \"item of items | async\"", "[703..716] \"track item.id\""] open=[674..719] "@for (item of items | async; track item.id) {" close=[719..720] "}"
@@ -122,5 +122,5 @@ Root sfc=false
     % track [709..716] "item.id"
     % expression code="item.id"
   Text [720..721] "\n" (nl|nl)
-  LetDeclaration name=[726..727] "v" value=[730..748] "a | p: (b ? c : d)" code="a" | p[?"(b ? c : d)"]
+  LetDeclaration name=[726..727] "v" value=[730..748] "a | p: (b ? c : d)" code="a" | p["(b ? c : d)"]
   Text [749..750] "\n" (nl|nl)

@@ -18,9 +18,9 @@ Root sfc=false
     Text [94..95] " " (sp|sp)
     Interpolation expression=[97..109] " `${a | p}` " code="`${a | p}`"
     Text [111..112] " " (sp|sp)
-    Interpolation expression=[114..129] " a ? b : c | p " code=?"a ? b : c | p"
+    Interpolation expression=[114..129] " a ? b : c | p " code="a ? b : c | p"
     Text [131..132] " " (sp|sp)
-    Interpolation expression=[134..152] " a | p: b ? c : d " code="a" | p[?"b ? c : d"]
+    Interpolation expression=[134..152] " a | p: b ? c : d " code="a" | p["b ? c : d"]
   Text [158..159] "\n" (nl|nl)
   Element [160..161] "p" Html end_tag=[227..231] "</p>"
     Interpolation expression=[164..172] " a || b " code="a || b"
@@ -47,14 +47,14 @@ Root sfc=false
   Element [307..308] "p" Html end_tag=[369..373] "</p>"
     @[309..312] "[x]" =" [314..322] "a | p: 1" Property target="x" code="a" | p["1"]
     @[324..327] "[y]" =" [329..335] "{a: 1}" Property target="y" code="{a: 1}"
-    @[337..340] "[z]" =" [342..351] "a ? b : c" Property target="z" code=?"a ? b : c"
+    @[337..340] "[z]" =" [342..351] "a ? b : c" Property target="z" code="a ? b : c"
     @[353..356] "[w]" =" [358..363] "a : b" Property target="w"
     @[365..368] "[v]" Property target="v"
   Text [373..374] "\n" (nl|nl)
   Element [375..376] "p" Html end_tag=[511..515] "</p>"
-    Interpolation expression=[379..396] " (a ? b : c) | p " code=?"(a ? b : c)" | p[]
+    Interpolation expression=[379..396] " (a ? b : c) | p " code="(a ? b : c)" | p[]
     Text [398..399] " " (sp|sp)
-    Interpolation expression=[401..445] " ((a ? b : c)) | p: (x ? y : z) : w ? v : u " code=?"((a ? b : c))" | p[?"(x ? y : z)", ?"w ? v : u"]
+    Interpolation expression=[401..445] " ((a ? b : c)) | p: (x ? y : z) : w ? v : u " code="((a ? b : c))" | p["(x ? y : z)", "w ? v : u"]
     Text [447..448] " " (sp|sp)
     Interpolation expression=[450..469] " (a ? b : c).d | p " code="(a ? b : c).d" | p[]
     Text [471..472] " " (sp|sp)
@@ -87,7 +87,7 @@ Root sfc=false
     @[768..773] "[(g)]" =" [775..781] "h // i" TwoWay target="g" code="h" comment="// i"
   Text [783..784] "\n" (nl|nl)
   Element [785..786] "p" Html end_tag=[872..876] "</p>"
-    @[787..792] "title" =" [794..870] "Hi {{ name | uppercase }}, {{ a // c }} {{ (b ? c : d) | p: x }} {{ f(g,) }}" Interpolation target="title" [" name | uppercase ", " a // c ", " (b ? c : d) | p: x ", " f(g,) "] code="name" | uppercase[] code="a" comment="// c" code=?"(b ? c : d)" | p["x"]
+    @[787..792] "title" =" [794..870] "Hi {{ name | uppercase }}, {{ a // c }} {{ (b ? c : d) | p: x }} {{ f(g,) }}" Interpolation target="title" [" name | uppercase ", " a // c ", " (b ? c : d) | p: x ", " f(g,) "] code="name" | uppercase[] code="a" comment="// c" code="(b ? c : d)" | p["x"]
   Text [876..877] "\n" (nl|nl)
   Element [878..879] "p" Html end_tag=[1062..1066] "</p>"
     Interpolation expression=[882..894] " [a | p, b] " code="[a | p, b]" {"a | p": code="a" | p[]}
@@ -96,15 +96,15 @@ Root sfc=false
     Text [922..923] " " (sp|sp)
     Interpolation expression=[925..935] " x[a | p] " code="x[a | p]" {"a | p": code="a" | p[]}
     Text [937..938] " " (sp|sp)
-    Interpolation expression=[940..958] " (f(a | p) | q).r " code="(f(a | p) | q).r" {"(f(a | p) | q)" MemberObject { computed: false }: code="f(a | p)" {"a | p": code="a" | p[]} | q[]}
+    Interpolation expression=[940..958] " (f(a | p) | q).r " code="(f(a | p) | q).r" {"(f(a | p) | q)": code="f(a | p)" {"a | p": code="a" | p[]} | q[]}
     Text [960..961] " " (sp|sp)
-    Interpolation expression=[963..980] " (a ? b : c | p) " code=?"(a ? b : c | p)"
+    Interpolation expression=[963..980] " (a ? b : c | p) " code="(a ? b : c | p)"
     Text [982..983] " " (sp|sp)
     Interpolation expression=[985..997] " a?.(b | p) " code="a?.(b | p)" {"b | p": code="b" | p[]}
     Text [999..1000] " " (sp|sp)
     Interpolation expression=[1002..1015] " this[a | p] " code="this[a | p]" {"a | p": code="a" | p[]}
     Text [1017..1018] " " (sp|sp)
-    Interpolation expression=[1020..1030] " !(a | p) " code="!(a | p)" {"(a | p)" UnaryArgument: code="a" | p[]}
+    Interpolation expression=[1020..1030] " !(a | p) " code="!(a | p)" {"(a | p)": code="a" | p[]}
     Text [1032..1033] " " (sp|sp)
     Interpolation expression=[1035..1046] " ((a | p)) " code="((a | p))" {"(a | p)": code="a" | p[]}
     Text [1048..1049] " " (sp|sp)
