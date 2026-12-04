@@ -1,0 +1,25 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root sfc=false
+  Element [1..4] "div" Html end_tag=[69..75] "</div>"
+    Element [6..10] "span" Html self_closing no_end_tag span_end=13
+    Element [14..18] "Card" Html component self_closing no_end_tag span_end=21
+    Element [22..33] "Card.Header" Html component self_closing no_end_tag span_end=36
+    Element [37..40] "a:b" Html component self_closing no_end_tag span_end=43
+    Element [44..49] "my-el" Html component self_closing no_end_tag span_end=52
+    Element [53..61] "Fragment" Html component self_closing no_end_tag span_end=64
+    Element [65..65] "" Html end_tag=[66..69] "</>"
+  Text [75..76] "\n" (nl|nl)
+  Element [77..81] "slot" Html slot self_closing no_end_tag span_end=84
+  Element [85..89] "slot" Html slot end_tag=[107..114] "</slot>"
+    @[90..94] "name" =" [96..97] "a"
+    Text [99..107] "fallback" (-|-) content=[99..107] "fallback"
+  Element [115..119] "slot" Html self_closing no_end_tag span_end=132
+    @[120..129] "is:inline"
+  Element [133..137] "Slot" Html component self_closing no_end_tag span_end=140
+  Text [140..141] "\n" (nl|nl)
+  Element [142..146] "C<T>" Html key="C" component self_closing no_end_tag span_end=149
+  Element [150..153] "svg" Svg end_tag=[162..168] "</svg>"
+    Element [155..159] "slot" Svg slot self_closing no_end_tag span_end=162
+  Text [168..169] "\n" (nl|nl)

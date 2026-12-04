@@ -30,16 +30,16 @@ Root sfc=false
     Element [179..180] "p" Html end_tag=[182..186] "</p>"
       Text [181..182] "x" (-|-) content=[181..182] "x"
   Text [197..198] "\n" (nl|nl)
-  Element [199..210] "Card.Header" Html self_closing no_end_tag span_end=223
+  Element [199..210] "Card.Header" Html component self_closing no_end_tag span_end=223
     @[211..216] "class" =" [218..219] "a"
-  Element [224..229] "my-el" Html end_tag=[231..239] "</my-el>"
+  Element [224..229] "my-el" Html component end_tag=[231..239] "</my-el>"
     Text [230..231] "x" (-|-) content=[230..231] "x"
   Text [239..240] "\n" (nl|nl)
   Element [241..244] "div" Html end_tag=[245..252] "</ div>"
   Text [252..253] "\n" (nl|nl)
-  Element [254..260] "SCRIPT" Html end_tag=[262..271] "</SCRIPT>"
+  Element [254..260] "SCRIPT" Html component end_tag=[262..271] "</SCRIPT>"
     Text [261..262] "a" (-|-) content=[261..262] "a"
-  Element [272..277] "Style" Html end_tag=[279..287] "</Style>"
+  Element [272..277] "Style" Html component end_tag=[279..287] "</Style>"
     Text [278..279] "a" (-|-) content=[278..279] "a"
   Text [287..288] "\n" (nl|nl)
   Element [289..295] "script" Html raw end_tag=[301..310] "</script>"
@@ -87,13 +87,13 @@ Root sfc=false
     @[560..561] "c"
     @[561..562] "="
     Text [563..564] "t" (-|-) content=[563..564] "t"
-  Element [569..570] "C" Html raw end_tag=[580..584] "</C>"
+  Element [569..570] "C" Html raw component end_tag=[580..584] "</C>"
     @[571..572] "="
     @[572..578] "is:raw"
     Text [579..580] "t" (-|-) content=[579..580] "t"
   Text [584..585] "\n" (nl|nl)
   Element [586..592] "scr!pt" Html self_closing no_end_tag span_end=594
-  Element [595..602] "script-" Html end_tag=[604..614] "</script->"
+  Element [595..602] "script-" Html component end_tag=[604..614] "</script->"
     Text [603..604] "a" (-|-) content=[603..604] "a"
   Text [614..615] "\n" (nl|nl)
   Element [616..622] "script" Html self_closing no_end_tag span_end=624

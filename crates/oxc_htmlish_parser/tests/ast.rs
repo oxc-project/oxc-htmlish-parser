@@ -12,8 +12,8 @@ use oxc_htmlish_parser::{
     Allocator, Dialect, Parser, Span,
     ast::{
         AngularAttribute, AngularBlockParameterKind, AngularCode, AngularExpression,
-        AngularTemplateBinding, Attribute, AttributeKind, Content, Interpolation, NodeId, NodeKind,
-        Quote, Root, Whitespace,
+        AngularTemplateBinding, AstroElement, Attribute, AttributeKind, Content, Interpolation,
+        NodeId, NodeKind, Quote, Root, Whitespace,
     },
 };
 
@@ -102,6 +102,11 @@ impl Printer<'_, '_> {
                     Content::Normal => {}
                     Content::Raw => head.push_str(" raw"),
                     Content::Escapable => head.push_str(" escapable"),
+                }
+                match el.astro {
+                    AstroElement::Html => {}
+                    AstroElement::Component => head.push_str(" component"),
+                    AstroElement::Slot => head.push_str(" slot"),
                 }
                 if el.self_closing {
                     head.push_str(" self_closing");

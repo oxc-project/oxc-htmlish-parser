@@ -28,7 +28,7 @@ Root sfc=false
       AstroExpression [69..71] "{}" code=[70..70] ""
     Text [72..73] "t" (-|-) content=[72..73] "t"
   Text [77..78] "\n" (nl|nl)
-  Element [79..80] "C" Html self_closing no_end_tag span_end=122
+  Element [79..80] "C" Html component self_closing no_end_tag span_end=122
     @[81..87] "render" ={ [89..106] "(x) => <i>{x}</i>" expression
       AstroExpression [88..107] "{(x) => <i>{x}</i>}" code=[89..106] "(x) => <i>{x}</i>"
         AstroChunk [96..106] "<i>{x}</i>"
