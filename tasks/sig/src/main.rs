@@ -1,4 +1,4 @@
-//! `sig-batch <html|vue|angular>`: reads a JSON array of sources on stdin, prints a JSON array with,
+//! `sig-batch <html|vue|angular|astro>`: reads a JSON array of sources on stdin, prints a JSON array with,
 //! per source, its structural signature, the error message as a string,
 //! or `"invariant: …"` when the AST breaks one (`tests/check`).
 //! The subprocess bridge for `tasks/differential/run.ts`, which builds the same shape from the oracle.
@@ -16,6 +16,7 @@
 //!   then the expressions' readings, and `@defer`'s triggers in source order, each `[prefix, name, reading, argument]`)
 //! - `["l", name, value]`: Angular `@let`
 //! - `["icu", expression, type, cases]`, `["case", value, children]`: Angular ICU expression
+//! - `["fm", code]`: Astro's frontmatter, between its fences
 
 #[path = "../../../crates/oxc_htmlish_parser/tests/check/mod.rs"]
 mod check;
@@ -37,7 +38,8 @@ fn main() {
         Some("html") => Dialect::Html,
         Some("vue") => Dialect::Vue,
         Some("angular") => Dialect::Angular,
-        other => panic!("unknown dialect {other:?}, expected html, vue or angular"),
+        Some("astro") => Dialect::Astro,
+        other => panic!("unknown dialect {other:?}, expected html, vue, angular or astro"),
     };
     ANGULAR.set(dialect == Dialect::Angular).unwrap();
     let buf = std::io::read_to_string(std::io::stdin()).unwrap();
@@ -127,6 +129,7 @@ fn node(source: &str, root: &Root<'_>, id: NodeId) -> Value {
         NodeKind::AngularIcuCase(n) => {
             json!(["case", n.value.slice(source), children(source, root, id)])
         }
+        NodeKind::AstroFrontmatter(n) => json!(["fm", n.code.slice(source)]),
     }
 }
 

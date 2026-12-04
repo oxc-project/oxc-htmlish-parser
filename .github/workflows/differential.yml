@@ -69,7 +69,7 @@ jobs:
       # several seeds, since the shape-based exemptions are only as good as the corpus that hit them.
       - name: Differential fuzz vs the oracles
         run: |
-          for dialect in html vue angular; do
+          for dialect in html vue angular astro; do
             for seed in 0 1 2; do
               node tasks/differential/run.ts $dialect 5000 $seed
             done

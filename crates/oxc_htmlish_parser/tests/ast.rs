@@ -1,6 +1,6 @@
 //! AST snapshots: one compact tree per fixture, spans and facts included.
 //!
-//! `fixtures/<dialect>/*` parse as that dialect (`html`, `xhtml`, `vue`, `angular`).
+//! `fixtures/<dialect>/*` parse as that dialect (`html`, `xhtml`, `vue`, `angular`, `astro`).
 //! A fixture that fails to parse snapshots its diagnostic.
 //! Review with `cargo insta review` after an intentional AST change.
 
@@ -21,13 +21,14 @@ mod check;
 
 #[test]
 fn ast_snapshots() {
-    glob!("fixtures/*/*.{html,vue}", |path| {
+    glob!("fixtures/*/*.{html,vue,astro}", |path| {
         let source = fs::read_to_string(path).unwrap();
         let dialect = match path.parent().unwrap().file_name().unwrap().to_str().unwrap() {
             "html" => Dialect::Html,
             "xhtml" => Dialect::Xhtml,
             "vue" => Dialect::Vue,
             "angular" => Dialect::Angular,
+            "astro" => Dialect::Astro,
             dir => panic!("no dialect for fixtures/{dir}"),
         };
         let allocator = Allocator::default();
@@ -174,6 +175,7 @@ impl Printer<'_, '_> {
             NodeKind::DocType(n) => format!("DocType value={}", q(n.value)),
             NodeKind::Cdata => format!("Cdata {}", q(node.span)),
             NodeKind::EndTag(tag) => format!("EndTag name={}", q(tag.name)),
+            NodeKind::AstroFrontmatter(n) => format!("AstroFrontmatter code={}", q(n.code)),
             NodeKind::AngularBlock(b) => {
                 let parameters: Vec<_> = b.parameters.iter().map(|p| q(p.span)).collect();
                 let close = b.close.map_or("no_body".to_string(), |c| format!("close={}", q(c)));

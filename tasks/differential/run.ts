@@ -3,6 +3,7 @@
 // - html: angular-html-parser, with the options Prettier passes
 // - vue: @vue/compiler-dom in SFC mode
 // - angular: @angular/compiler, with the options its template compiler parses with, and its readings of blocks and microsyntax
+// - astro: @astrojs/compiler-rs's parse, what it drops read as its error
 //
 // Reduces each input to a structural signature on both sides (ours from `tasks/sig`'s `sig-batch`),
 // and reports where they differ. Failures are a tree mismatch, an error from us on input the oracle accepts,
@@ -16,8 +17,8 @@
 // unquoted values with `/`, `foreignObject`); a mutation may form one, which `mutationQuirks` then exempts.
 //
 // Usage:
-//   node tasks/differential/run.ts <html|vue|angular> [count] [seed]
-//   node tasks/differential/run.ts <html|vue|angular> --files <file>...
+//   node tasks/differential/run.ts <html|vue|angular|astro> [count] [seed]
+//   node tasks/differential/run.ts <html|vue|angular|astro> --files <file>...
 import fs from "node:fs";
 import { DIALECTS, matchShape, ours, type Sig, UnknownNode, VOID, withUnknownAsOurs } from "./dialects.ts";
 

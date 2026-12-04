@@ -1,0 +1,10 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root sfc=false
+  Text [0..24] "Ignored by the compiler\n" (-|nl) content=[0..23] "Ignored by the compiler"
+  AstroFrontmatter code=[27..124] "\nimport Card from \"../Card.astro\";\nconst md = `\n---\ntitle: a\n---\n`; // ---\nconst re = /[/]---/g;\n"
+  Text [127..128] "\n" (nl|nl)
+  Element [129..133] "Card" Html self_closing no_end_tag span_end=146
+    @[134..139] "title" =" [141..142] "x"
+  Text [146..147] "\n" (nl|nl)

@@ -1,7 +1,8 @@
 # Divergences from the oracles
 
 The oracles and their norms are AGENTS.md's "The one rule":
-`angular-html-parser` for html (WHATWG the norm), `@vue/compiler-dom`'s SFC parse for vue, `@angular/compiler` for angular.
+`angular-html-parser` for html (WHATWG the norm), `@vue/compiler-dom`'s SFC parse for vue, `@angular/compiler` for angular,
+`@astrojs/compiler-rs` for astro.
 
 Each entry is a place where we deliberately do not read as the oracle does: its heading names the concern, `Ours:` says what we do,
 and the rest what the oracle does and why, with the input that shows it.
@@ -22,9 +23,11 @@ Ours: `<` and `=` are part of tag names, attribute names and Vue directive argum
 `angular-html-parser` reports these (or splits off an attribute without a name), and Vue a `<` in a plain attribute name.
 Angular's compiler ends a tag name at `= < ' "` too, reading the rest as attributes or text (`<div=a=b>` is a `div`), or reports it;
 printed as written, the name reads to Angular as it did.
+Astro's compiler ends a tag name at a character no JSX name holds, reading the rest as attributes (`<scr!pt/>` is `scr` with an attribute `!pt`, a by-product of JS tokens);
+printed as written, the name reads to Astro as it did.
 No valid template uses them, and reading them as browsers do keeps every dialect on one rule.
-`decided by: 3 for tag names in HTML (the tokenizer reads them without an error), 4 for the rest`
-`fixture: html/markup.html`, `fixture: vue/template.vue`
+`decided by: 3 for tag names in HTML (the tokenizer reads them without an error), 4 for the rest, representation in Astro`
+`fixture: html/markup.html`, `fixture: vue/template.vue`, `fixture: astro/markup.astro`
 `runner: punctuation in a name`
 
 ### End tag without a name
@@ -39,7 +42,7 @@ Vue's comment content skips whitespace after `</` (`</ 3>`); ours is the raw dat
 
 ### Script data escapes
 
-Ours: a `<script` after `<!--` in a script hides the next `</script>` (until `-->`), as in the HTML tokenizer (and Astro):
+Ours: a `<script` after `<!--` in a script hides the next `</script>` (until `-->`), as in the HTML tokenizer:
 
 ```html
 <script><!-- document.write("<script src=a.js></script>"); --></script>
@@ -48,7 +51,7 @@ Ours: a `<script` after `<!--` in a script hides the next `</script>` (until `--
 
 Valid HTML that Prettier errors on.
 Vue's compiler reports any script in a template, and the shared reading follows browsers;
-Angular reads a script as its compiler does, up to its first end tag.
+Angular and Astro read a script as their compilers do, up to its first end tag.
 Vue SFC blocks are the exception: Vue's SFC parser reads them, not a browser, and they end at their first end tag.
 `decided by: 3 in HTML, 4 in Vue`
 `fixture: html/raw-text.html`, `fixture: angular/compiler-readings.html`
@@ -120,37 +123,37 @@ what a printer adds between them is whitespace-only text, which Angular drops.
 
 ## HTML
 
-Vue and Angular read the shapes below as their compilers do.
+Vue, Angular and Astro read the shapes below as their compilers do.
 
 ### End tag after whitespace
 
 Ours: `</` and whitespace open a bogus comment, as browsers read it: `<div>a</ div>b` is a `div` holding `a`, a comment and `b`.
-`angular-html-parser` reads `</ div >` as an end tag, as Vue's and Angular's compilers do.
+`angular-html-parser` reads `</ div >` as an end tag, as Vue's, Angular's and Astro's compilers do.
 Prettier prints it `</div>`, which closes the `div` there (`oxc_formatter_htmlish`'s DIVERGENCES.md#end-tag-with-space-is-comment).
 `decided by: 1`
-`fixture: html/markup.html`, `fixture: vue/compiler-readings.vue`, `fixture: angular/compiler-readings.html`
+`fixture: html/markup.html`, `fixture: vue/compiler-readings.vue`, `fixture: angular/compiler-readings.html`, `fixture: astro/markup.astro`
 `runner: </ whitespace`
 
 ### Incorrectly closed comment
 
-Ours: a comment closes at `--!>` too, as in the HTML tokenizer (and Astro): `<!-- a --!> b -->` is the comment ` a `, then the text ` b -->`.
-`angular-html-parser` reads on to the next `-->`, as Vue's and Angular's compilers do (and Svelte).
+Ours: a comment closes at `--!>` too, as in the HTML tokenizer: `<!-- a --!> b -->` is the comment ` a `, then the text ` b -->`.
+`angular-html-parser` reads on to the next `-->`, as Vue's, Angular's and Astro's compilers do (and Svelte).
 `decided by: 2 (the fork has no branch for it)`
-`fixture: html/markup.html`, `fixture: vue/compiler-readings.vue`, `fixture: angular/compiler-readings.html`
+`fixture: html/markup.html`, `fixture: vue/compiler-readings.vue`, `fixture: angular/compiler-readings.html`, `fixture: astro/markup.astro`
 `runner: --!>`
 
 ### Abruptly closed empty comment
 
 Ours: `<!-->` and `<!--->` are empty comments, as in the HTML tokenizer and Vue.
-`angular-html-parser` reads on to the next `-->`, as Angular's compiler does.
+`angular-html-parser` reads on to the next `-->`, as Angular's and Astro's compilers do.
 
 ```html
 <!-->a-->
-<!-- angular-html-parser, Angular: one comment holding ">a"; ours (browsers, Vue): an empty comment, then the text "a-->" -->
+<!-- angular-html-parser, Angular, Astro: one comment holding ">a"; ours (browsers, Vue): an empty comment, then the text "a-->" -->
 ```
 
 `decided by: 2`
-`fixture: html/markup.html`, `fixture: angular/compiler-readings.html`
+`fixture: html/markup.html`, `fixture: angular/compiler-readings.html`, `fixture: astro/markup.astro`
 `runner: empty comment`
 
 ### Raw text end tag
@@ -165,17 +168,19 @@ Ours: raw text closes only at `</` followed right away by its name, as in the HT
 
 Prettier prints the first end tag `</style`, which closes the style there for browsers.
 The end tag then runs to its first `>`, as any end tag does (`</script foo>` closes the script).
+Astro's compiler closes it at `</` and its name as written, whatever follows the name (`</scriptx>` closes the script, its `x` ignored), and so does ours.
 `decided by: 1`
-`fixture: html/raw-text.html`, `fixture: angular/compiler-readings.html`
+`fixture: html/raw-text.html`, `fixture: angular/compiler-readings.html`, `fixture: astro/markup.astro`
 `runner: raw text end after whitespace`
 
 ### Equals sign before an attribute name
 
 Ours: `<a =b>` is an attribute named `=b`, as in browsers.
-`angular-html-parser` reads an empty name with the value `b`, as Angular's compiler does.
+`angular-html-parser` reads an empty name with the value `b`, as Angular's compiler does;
+Astro's compiler reads a name `=` of its own, then `b`.
 Prettier prints it `<a ="b">`, an attribute named `="b"` to browsers.
 `decided by: 1`
-`fixture: html/markup.html`
+`fixture: html/markup.html`, `fixture: astro/markup.astro`
 `runner: = starts an attribute name`
 
 ### Whitespace in tags
@@ -438,20 +443,86 @@ Printed as written, the output reads to Vue as the input did.
 `fixture: vue/bogus-and-foreign.vue`, `fixture: vue/template.vue`
 `runner: bogus comment`
 
+## Vue and Astro
+
 ### Void element end tags
 
 Ours: an end tag of a void element (`</br>`) is text, kept as written: `a</br>b` is the text `a</br>b`.
-Vue drops the tag and joins the text around it (`ab`).
+Vue drops the tag and joins the text around it (`ab`);
+Astro's compiler drops the rest of the component after it at the root, as after any end tag no element takes (a by-product, which withastro/oxc#13 would report),
+and reports it inside an element.
 Its characters stay in ours, where a printer breaks a line only at whitespace (in `</br >` too), which Vue condenses as before.
 HTML and Angular report it (the last section).
 `decided by: 3, representation`
-`fixture: vue/compiler-readings.vue`
+`fixture: vue/compiler-readings.vue`, `fixture: astro/markup.astro`
 `runner: </br>`
+
+## Astro
+
+Most of the compiler's readings below are by-products of its parser (`withastro/oxc` at the pinned rev), not readings it means:
+a path that steps over a token with the JS lexer and does not go back to reading JSX children leaves the text after it to the root's recovery,
+which skips it to the next `<` ("If we get something unexpected, try to continue").
+An entry says which it is; one the open withastro/oxc#13 would change says so too, for the next bump of the oracle.
+
+### Bogus comments and CDATA in Astro
+
+Ours: what `<!` opens without a comment, a CDATA section included, is a bogus comment up to its `>`, as in the HTML tokenizer (`<!x>`, `<![CDATA[a]]>`);
+`<?` opens nothing, as Astro reads it (`<?xml ?>` is text).
+Astro's compiler reads the same span as a doctype, and reports it inside an element (`<p><!x></p>`), where ours reads it as at the root;
+in an expression's markup it skips it. A by-product: three paths read `<!`, each its own way.
+Printed as written, the output reads to Astro as the input did.
+`dialects.ts` reads them as doctypes in our signature.
+`decided by: representation`
+`fixture: astro/markup.astro`
+
+### Text after a self-closed script
+
+Ours: text, kept as written: `<script/>a<b>` is a script, the text `a`, then a `b`.
+Astro's compiler drops the text up to the next `<`, and reports it inside an element instead (`<p><script/>a</p>`); printed as written, the output drops it again.
+A by-product of stepping over the `>` with the JS lexer; withastro/oxc#13 would keep the text.
+`decided by: 3, representation`
+`fixture: astro/markup.astro`
+`runner: text after <script/>`
+
+### Source the compiler drops
+
+Ours: an error: an end tag no open element takes (`<p>a</p></p><b>after</b>`), an unterminated comment.
+Astro's compiler drops the rest of the component after the end tag, without an error,
+and an unterminated comment through its first `>` and the text after it, or to the end.
+By-products: the root has no check for an end tag no element takes, and the comment's recovery leaves the text after it to the root's;
+withastro/oxc#13 would report the end tag.
+Reading so would drop the source from the output.
+`dialects.ts` reads a drop as the compiler's error, but a void element's end tag and the text after `<script/>`.
+`decided by: 4 (the shared reading; the compiler's would drop source)`
+`fixture: astro/stray-end-tag.astro`, `fixture: astro/unterminated-comment.astro`
+
+### Quotes and slashes in start tags
+
+Ours: an error, as in the other dialects (DIVERGENCES.md#quotes-in-attribute-names, DIVERGENCES.md#slash-in-a-start-tag).
+Astro's compiler reads a quote as part of an attribute name (`<a b"c>`), a `/` before a `=` as an attribute named `/` (`<a c/=d>`),
+and a `/` before whitespace and a `>` as the end of a self-closing start tag, dropping the element's end tag (`<a / >x</a>`).
+The quote is meant; `/=` is a by-product of JS tokens (one token, which the attribute loop does not stop at);
+`/ >` is JSX's start tag, the end tag dropped as in DIVERGENCES.md#source-the-compiler-drops.
+Rare shapes, which reading as the compiler does would take a branch each for.
+`decided by: 3, cost`
+`fixture: astro/quote-in-attribute-name.astro`, `fixture: astro/slash-in-start-tag.astro`
+`runner: quote in an attribute name`, `runner: slash in a start tag`
+
+### Raw text end tag with a slash or less-than sign
+
+Ours: an error, a `<` or `/` between a raw text element's end tag name and its `>` (`</script/>`, `</scriptx<b>`).
+Astro's compiler ends the end tag there inside an element, reading the rest as text (`<p><script>a</script/>b</p>` holds the text `>b`),
+and at its `>` outside one (`<script>a</script/>b`).
+A by-product: the two places read the end tag apart, and neither expects a `/`.
+A printer prints the end tag `</script>`, which would turn the text into the tag's end.
+`decided by: 3, cost`
+`fixture: astro/raw-text-end-tag.astro`
+`runner: < or / in a raw end tag`
 
 ## Kept: the oracles over the norm
 
 Not divergences: places where the oracle reads against the norm and we keep its reading, recorded so that they are not reopened.
-Svelte's and Astro's readings are noted for the dialects to come.
+Svelte's readings are noted for the dialect to come.
 
 ### Raw text elements that hold markup
 
@@ -459,7 +530,7 @@ Ours: `xmp`, `iframe`, `noembed`, `noframes`, `noscript` and `plaintext` hold ma
 Browsers read their content as raw text (`noscript` only with scripting on).
 None of them holds markup in valid HTML (obsolete, or nothing allowed) but `noscript`, whose markup is what a printer formats.
 What browsers read as their text renders nothing, or (`xmp`, `plaintext`) prints as written.
-Svelte reads markup too; Astro, raw text.
+Svelte and Astro read markup too.
 `decided by: 2 (intent: Angular's tag table)`
 `fixture: html/raw-text.html`
 
