@@ -1,7 +1,7 @@
 # AGENTS.md - AI Assistant Guide for oxc-htmlish-parser
 
 A loose, span-faithful parser for htmlish (HTML, Vue, Angular, Svelte, and Astro), producing a typed AST.
-Svelte is not parsed yet, nor Astro's expressions (`{ }`).
+Svelte is not parsed yet, nor Astro's fragments (`<>`), start-tag comments, component type arguments and `< name` in an expression.
 It is the parsing layer for oxc's htmlish formatter (`oxc_formatter_htmlish`).
 
 ## The one rule
@@ -111,7 +111,8 @@ Step 1 holds a printer to a norm's tree only where the input has no parse error.
 - Facts that need no formatting option belong here (whitespace around text, how a tag was written, directive parts and Angular binding and block kinds, `v-for`'s, `@for`'s, `@if`'s, `@defer`'s triggers' and Angular's microsyntax's splits, an Angular expression's pipes (at its root and nested) and comment, an action's statements, `{{ }}` in Angular's attribute values, `ngNonBindable`'s content read as its compiler reads it (blocks, `@let` and `{{ }}` as text, attributes plain), `pre`'s ignored first line break);
   formatter policy (CSS display, whitespace sensitivity) does not.
 - No dependency on `oxc_parser`: expressions are spans.
-  Dialects that need a JS parse to find an expression's end take a validator from the caller.
+  Astro's end where a JS lexer says (`src/parser/astro.rs`), which reads a corpus of real files as its compiler does;
+  a dialect that needs a JS parse to find an expression's end takes a validator from the caller.
   An Angular expression's JS structure (a conditional, what a pipe's parens are part of) is the caller's TS parse to read:
   ours reads only what `|` splits, which no JS parser does (its pipes, their spans and parens).
 - A source built from a template (html-in-js) takes the caller's test for its placeholders (`ParserOptions::template_placeholder`).

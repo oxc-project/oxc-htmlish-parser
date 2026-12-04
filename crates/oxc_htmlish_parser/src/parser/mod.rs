@@ -243,6 +243,8 @@ struct Context {
     /// Angular: under an element with `ngNonBindable`, which its compiler reads as its `NonBindableVisitor` does:
     /// blocks, `@let` and `{{ }}` as text, attributes as plain ones.
     non_bindable: bool,
+    /// Astro: under a `math`, where its compiler reads braces as text.
+    math: bool,
 }
 
 impl Context {
@@ -252,6 +254,7 @@ impl Context {
         icu: false,
         prefixed: false,
         non_bindable: false,
+        math: false,
     };
 }
 
@@ -306,6 +309,16 @@ fn trim_js(s: &str, (start, end): (usize, usize)) -> (usize, usize) {
 /// A letter, digit, `_` or `$`: what an Angular expression's identifier holds.
 fn is_identifier_part(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'_' | b'$')
+}
+
+/// A byte JS starts an identifier with, a non-ASCII one's included, as Astro's compiler reads a tag name.
+fn is_js_identifier_start(b: u8) -> bool {
+    b.is_ascii_alphabetic() || matches!(b, b'_' | b'$') || b >= 0x80
+}
+
+/// A byte of a JS identifier, a non-ASCII one's included.
+fn is_js_identifier_part(b: u8) -> bool {
+    is_identifier_part(b) || b >= 0x80
 }
 
 /// `<` followed by a letter, `/`, `!` or `?` at `at`: a tag, a comment, a declaration or a processing instruction starts
@@ -401,6 +414,10 @@ impl<'a> Builder<'a> {
                 if self.pos == self.bytes.len() {
                     break;
                 }
+                // Astro's text stops at a `}` too, which no expression opened here
+                if self.byte(self.pos) == Some(b'}') {
+                    return error(DiagnosticKind::UnexpectedBrace, span(self.pos, self.pos + 1));
+                }
             }
             self.markup()?;
         }
@@ -435,7 +452,22 @@ impl<'a> Builder<'a> {
     /// Returns whether it parsed; if not, nothing was added.
     fn parse_within(&mut self, parent: NodeId, start: usize, end: usize) -> bool {
         let len = self.nodes.len();
-        let mut sub = Builder {
+        let mut sub = self.sub(parent, start, end);
+        let parsed = sub.run().is_ok();
+        self.nodes = sub.nodes;
+        if !parsed {
+            self.nodes.truncate(len);
+            let parent = &mut self.nodes[parent.index()];
+            parent.first_child = None;
+            parent.last_child = None;
+        }
+        parsed
+    }
+
+    /// A builder for `[start, end)` under `parent`, with what the current position inherits;
+    /// it holds the nodes until they are moved back.
+    fn sub(&mut self, parent: NodeId, start: usize, end: usize) -> Builder<'a> {
+        Builder {
             allocator: self.allocator,
             source: self.source,
             bytes: &self.source.as_bytes()[..end],
@@ -446,16 +478,7 @@ impl<'a> Builder<'a> {
             pos: start,
             stack: vec![],
             nodes: std::mem::replace(&mut self.nodes, ArenaVec::new_in(&self.allocator)),
-        };
-        let parsed = sub.run().is_ok();
-        self.nodes = sub.nodes;
-        if !parsed {
-            self.nodes.truncate(len);
-            let parent = &mut self.nodes[parent.index()];
-            parent.first_child = None;
-            parent.last_child = None;
         }
-        parsed
     }
 
     // --- Scanning helpers
@@ -626,7 +649,10 @@ impl<'a> Builder<'a> {
 
     /// Appends a node as the last child of the current element.
     fn push(&mut self, kind: NodeKind<'a>, span: Span) -> NodeId {
-        let parent = self.parent();
+        self.push_under(self.parent(), kind, span)
+    }
+
+    fn push_under(&mut self, parent: NodeId, kind: NodeKind<'a>, span: Span) -> NodeId {
         let id = NodeId::from_index(self.nodes.len());
         let prev = self.nodes[parent.index()].last_child;
         self.nodes.push(Node {
@@ -735,13 +761,13 @@ mod tests {
             ("<DIV></div>", Dialect::Astro, UnexpectedEndTag, 5),
             // What its compiler drops is no tree of ours
             ("<p>a</p></p><b>after</b>", Dialect::Astro, UnexpectedEndTag, 8),
-            // Expressions, not parsed yet
-            ("<p>{a}</p>", Dialect::Astro, AstroExpression, 3),
-            ("a }", Dialect::Astro, AstroExpression, 2),
-            ("<p {a}>", Dialect::Astro, AstroExpression, 3),
-            ("<p a={b}>", Dialect::Astro, AstroExpression, 5),
-            ("<p a=`b`>", Dialect::Astro, AstroExpression, 5),
-            ("<p a=b{c}>", Dialect::Astro, AstroExpression, 6),
+            // Expressions
+            ("a }", Dialect::Astro, UnexpectedBrace, 2),
+            ("<p>{a</p>", Dialect::Astro, UnterminatedExpression, 3),
+            ("<p a=`b>", Dialect::Astro, UnterminatedExpression, 5),
+            ("{a && <p>x}", Dialect::Astro, UnexpectedBrace, 10),
+            ("{a && <p>x", Dialect::Astro, UnclosedElement, 6),
+            ("{a && <>x</>}", Dialect::Astro, AstroFragment, 6),
         ] {
             let allocator = Allocator::default();
             let diagnostic = Parser::new(&allocator, source, dialect).parse().unwrap_err();

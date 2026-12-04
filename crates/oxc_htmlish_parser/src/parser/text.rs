@@ -5,13 +5,19 @@ use memchr::{memchr2, memchr3, memrchr};
 use super::*;
 
 impl Builder<'_> {
-    /// Text from `pos` up to `limit`, or to the next markup when `markup_ends`.
-    /// `{{ }}`, Angular blocks, `@let` and ICU expressions split it.
+    /// Text from `pos` up to `limit`, or to the next markup when `markup_ends`, and in Astro to a `}` no expression here opened.
+    /// `{{ }}`, Angular blocks, `@let`, ICU expressions and Astro's expressions split it.
     pub(super) fn text(&mut self, limit: usize, markup_ends: bool) -> PResult<()> {
         let interpolate = self.interpolates();
         let angular = self.rules.angular && markup_ends;
-        // Astro's expressions, but in MathML, where its compiler reads braces as text
-        let astro = self.rules.astro && self.context().namespace != Namespace::MathMl;
+        // Astro's expressions, but under a `math`, where its compiler reads braces as text,
+        // and right after one's end tag, up to a `<`
+        let astro = self.rules.astro && !self.context().math;
+        let braces_from = if astro && self.after_math_end() {
+            memchr(b'<', &self.bytes[self.pos..limit]).map_or(limit, |i| self.pos + i)
+        } else {
+            self.pos
+        };
         let mut start = self.pos;
         while self.pos < limit {
             let haystack = &self.bytes[self.pos..limit];
@@ -82,9 +88,20 @@ impl Builder<'_> {
                     self.pos += 1;
                     continue;
                 }
-                b'{' | b'}' if astro => {
-                    return error(DiagnosticKind::AstroExpression, span(self.pos, self.pos + 1));
+                // Text right after a `math`
+                b'{' | b'}' if astro && self.pos < braces_from => {
+                    self.pos += 1;
+                    continue;
                 }
+                b'{' if astro => {
+                    self.push_text(start, self.pos);
+                    let (_, close) = self.expression(self.pos, false)?;
+                    self.pos = close + 1;
+                    start = self.pos;
+                    continue;
+                }
+                // The caller's to read: an expression's end, or an error
+                b'}' if astro => break,
                 _ => {}
             }
             if self.byte(self.pos + 1) != Some(b'{')
@@ -138,6 +155,15 @@ impl Builder<'_> {
         }
         self.push_text(start, self.pos);
         Ok(())
+    }
+
+    /// The last node before `pos` is a `math` element's end tag.
+    fn after_math_end(&self) -> bool {
+        self.nodes[self.parent().index()].last_child.is_some_and(|last| {
+            let node = &self.nodes[last.index()];
+            node.span.end as usize == self.pos
+                && matches!(&node.kind, NodeKind::Element(el) if el.key == "math" && el.end_tag.is_some())
+        })
     }
 
     /// Vue closes an interpolation `{{` at `open` opens at its first `}}`, quotes and tags included.

@@ -13,8 +13,7 @@
 //!   one several share has none ([`Interpolation`], `{{ }}` in Vue and Angular).
 //!
 //! Dialect constructs that are not parsed yet slot in as new [`NodeKind`] / [`AttributeKind`] variants:
-//! Svelte `{expr}` tags and blocks;
-//! Astro `{expr}` holding htmlish chunks.
+//! Svelte `{expr}` tags and blocks.
 
 use std::num::NonZeroU32;
 
@@ -25,7 +24,8 @@ use crate::span::Span;
 /// The parsed document.
 #[derive(Debug)]
 pub struct Root<'a> {
-    /// Every node, in document order; the first is the document itself ([`NodeId::DOCUMENT`]).
+    /// Every node, in document order, but an Astro attribute's expression ([`AttributeKind::AstroExpression`]), before its element;
+    /// the first is the document itself ([`NodeId::DOCUMENT`]).
     pub nodes: ArenaVec<'a, Node<'a>>,
     /// Vue only: the root elements are SFC blocks.
     /// `false` when the file was read as plain HTML (a root `<html>` or `<!doctype html>`).
@@ -107,6 +107,12 @@ pub enum NodeKind<'a> {
     EndTag(ArenaBox<'a, EndTag>),
     /// Astro's frontmatter, `---` through `---`: the first node, but for the text before it (which its compiler ignores).
     AstroFrontmatter(AstroFrontmatter),
+    /// An Astro expression, `{` through `}` (an attribute's, its value or the attribute: [`AttributeKind::AstroExpression`]);
+    /// its markup chunks are the node's children ([`NodeKind::AstroChunk`]).
+    AstroExpression(AstroExpression),
+    /// Markup in an [`NodeKind::AstroExpression`]: an element, or siblings with only whitespace and comments between
+    /// (`<p/> <q/>`), all of a `markup` one's; its nodes are the node's children.
+    AstroChunk,
 }
 
 #[derive(Debug)]
@@ -194,6 +200,10 @@ pub enum Quote {
     None,
     Single,
     Double,
+    /// Astro: `{` and `}`.
+    Brace,
+    /// Astro: a template literal's backticks.
+    Backtick,
 }
 
 #[derive(Debug)]
@@ -203,6 +213,10 @@ pub enum AttributeKind<'a> {
     /// An Angular start-tag comment, among the attributes as written: [`Attribute::name`] is all of it, and there is no value.
     AngularComment(AngularStartTagComment),
     Angular(AngularAttribute<'a>),
+    /// An Astro expression: the value's (`a={b}`, ``a=`b` ``), or the attribute's without a name, which [`Attribute::name`] is all of
+    /// (`{a}`, `{...a}`, and no value).
+    /// The node is reached from here only: its parent is the element, but it is none of its children.
+    AstroExpression(NodeId),
 }
 
 /// The kind of an Angular start-tag comment ([`AttributeKind::AngularComment`]).
@@ -625,6 +639,16 @@ pub struct AngularIcuCase {
 pub struct AstroFrontmatter {
     /// Between the fences.
     pub code: Span,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct AstroExpression {
+    /// The JS between the braces, a template literal value's with its backticks;
+    /// the node's chunks are holes in it.
+    pub code: Span,
+    /// Markup up to the `}`, as Astro's compiler reads a `{` whitespace, JS comments and `<` follow where children go:
+    /// `{<a/> && b}` is an `a` and the text ` && b`, one chunk, what is before it in `code`.
+    pub markup: bool,
 }
 
 #[derive(Clone, Copy, Debug)]

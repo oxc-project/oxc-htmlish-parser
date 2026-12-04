@@ -10,9 +10,15 @@ impl Builder<'_> {
         match self.bytes[start + 1] {
             // As in the HTML tokenizer, `</` without a name right after it is a bogus comment (`</3>`);
             // htm's `<//>` aside (DIVERGENCES.md#end-tag-without-a-name).
-            // Vue and Angular take whitespace before the name (`</ div>`, DIVERGENCES.md#end-tag-after-whitespace).
+            // Vue and Angular take whitespace before the name (`</ div>`, DIVERGENCES.md#end-tag-after-whitespace);
+            // Astro's compiler a name JS starts an identifier with (`</日本>`).
             b'/' if self.byte(self.end_tag_name_start(start)).is_some_and(|b| {
-                !b.is_ascii_alphabetic() && b != b'>' && !(b == b'/' && self.rules.htm_closing)
+                let name = if self.rules.astro {
+                    is_js_identifier_start(b)
+                } else {
+                    b.is_ascii_alphabetic()
+                };
+                !name && b != b'>' && !(b == b'/' && self.rules.htm_closing)
             }) =>
             {
                 self.bogus_comment(2)

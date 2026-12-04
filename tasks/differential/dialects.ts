@@ -60,9 +60,8 @@ const VUE_TOKENS = [
   "</ div>", "<!-- c --!>", "</br>", "<C :=\"o\" v-bind:=\"p\">", "<title><{{ t }}</title>",
 ];
 
-// Braces are expressions (not parsed yet, `pending`) but in MathML
 const ASTRO_TOKENS = [
-  ...TEXT.filter((t) => t !== "{" && t !== "}"),
+  ...TEXT,
   "---", "---\nconst a = '---'; // ---\n---\n",
   "<div>", "<span>", "<p>", "<li>", "<b>", "<C>", "<Card.Header>", "<my-el>", "<DIV>",
   "<div/>", "<C />", "<br>", "<br/>", "<br></br>", "<input>", "<input></input>", "<Input>",
@@ -71,6 +70,14 @@ const ASTRO_TOKENS = [
   "<script>a < b</script>", "<script>a</scriptx>", "<script/>", "<style>a>b{}</style>", "<style>a</STYLE>b</style>", "<SCRIPT>", "<Style>",
   "<svg>", "<svg><style>a<b</style></svg>", "<math>", "<math><mi>{x}</mi></math>",
   "<!-- c -->", "<!-- c --!> d -->", "<!-->a-->", "<!x>", "<?xml version=\"1.0\"?>", "<![CDATA[x]]>", "<!doctype html>", "<div></ div>",
+  // Expressions: chunks, markup alone, what the lexer skips or tells apart, attributes
+  "{a}", "{a ? <b/> : <c>x</c>}", "{<a/> && x}", "{ /* c */ <a/> && x}", "{xs.map(x => <li>{x}</li>)}", "{a && <p/> <q/>}",
+  "{a && <p/><!-- c --><q/>}", "{a && <p>{b && <i/>}</p>}", "{a && <p>t</p>\n<q/>}", "{a && <br>}", "{(<p/>)}", "{[<p/>, <q/>]}",
+  "{\"}\"}", "{'<p>'}", "{`${a}}`}", "{`<p>${a}</p>`}", "{/}/.test(a)}", "{a / b}", "{a < b}", "{a<b}", "{a++ < b}", "{a.in < b}",
+  "{typeof <p/>}", "{a in <p/>}", "{a // }\n}", "{a /* } */}", "{/* c */}", "{}", "{ }", "{a ? <T,>(x: T) => x : b}",
+  "{a && <日本>x</日本>}", "{a && <p>it's</p>}", "{a && <p>{\"}\"}</p>}", "{a && <style>{</style>}", "{a && <p is:raw>{</p>}",
+  "<a b={c}>", "<a {c}>", "<a {...c}>", "<a {{a: 1}}>", "<a b={<p/> && x}>", "<a b={<p/> <q/>}>", "<a b=`x${y}`>", "<a b=`x${<p/>}`>",
+  "<a b={`}`}>", "<a b={a > b}>", "<a b=\"{c}\">", "<a b={c}d>", "<a b = {c}>",
 ];
 
 const ANGULAR_TOKENS = [
@@ -508,6 +515,19 @@ function mergeTexts(nodes: unknown[][], interpolations = false): unknown[][] {
 }
 
 
+/** The outermost JSX elements and fragments in `n`'s JS, in source order. */
+function markupIn(n: any): any[] {
+  const found: any[] = [];
+  const walk = (v: any) => {
+    if (!v || typeof v !== "object") return;
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (v !== n && (v.type === "JSXElement" || v.type === "JSXFragment")) return found.push(v);
+    for (const k in v) walk(v[k]);
+  };
+  walk(n);
+  return found.sort((a, b) => a.start - b.start);
+}
+
 /** Astro's compiler, its frontmatter first (and the text before its fence, which it ignores). */
 function astroOracle(source: string): Sig {
   const { ast, diagnostics } = parseAstro(source);
@@ -524,9 +544,14 @@ function astroOracle(source: string): Sig {
         const own = name === "svg" ? "svg" : name === "math" ? "math" : ns;
         const inner = own === "svg" && name === "foreignObject" ? "html" : own;
         const attrs = o.attributes.map((a: any) =>
-          a.type !== "JSXAttribute"
-            ? ["expression", slice(a)]
-            : [slice(a.name), a.value === null ? null : a.value.type === "Literal" ? stripQuotes(slice(a.value)) : ["expression", slice(a.value)]],
+          a.type === "JSXSpreadAttribute"
+            ? [null, expression(a, ns)]
+            : a.value?.type === "JSXExpressionContainer"
+              ? // A shorthand: its name is its source (`{a}`, `{{a: 1}}`), the attribute the expression
+                source[a.start] === "{"
+                ? [null, expression(a.value, ns, a.start, a.end)]
+                : [slice(a.name), expression(a.value, ns)]
+              : [slice(a.name), a.value === null ? null : stripQuotes(slice(a.value))],
         );
         // A script's content is one node spanning the element
         const script = n.children[0]?.type === "AstroScript";
@@ -546,14 +571,36 @@ function astroOracle(source: string): Sig {
         return ["c", slice(n).slice(4, -3)];
       case "AstroDoctype":
         return ["d", slice(n)];
-      // Not parsed yet (`pending`)
       case "JSXExpressionContainer":
-        return ["expression", slice(n)];
+        return expression(n, ns);
+      // Not parsed yet (`pending`)
       case "JSXFragment":
         return ["fragment", slice(n)];
       default:
         throw new UnknownNode(`unexpected node ${n.type}`);
     }
+  }
+  // An expression it reads to the end of the file without its `}`, reporting nothing
+  let unterminated = false;
+  /**
+   * `["{", code, chunks]` of an expression container (or a spread attribute), each chunk a `\0` in `code`:
+   * its outermost markup, siblings it wraps in a fragment of its own (zero-width opening, its children's span) unwrapped.
+   */
+  function expression(container: any, ns: string, start = container.start, end = container.end): unknown[] {
+    const braced = source[start] === "{";
+    if (braced && source[end - 1] !== "}") unterminated = true;
+    const [from, to] = braced ? [start + 1, end - 1] : [start, end];
+    const found = markupIn(container);
+    let code = "";
+    let at = from;
+    const chunks = found.map((m) => {
+      const synthetic = m.type === "JSXFragment" && m.openingFragment.start === m.openingFragment.end;
+      const [chunkStart, chunkEnd] = synthetic ? [m.children[0].start, m.children.at(-1).end] : [m.start, m.end];
+      code += source.slice(at, chunkStart) + "\0";
+      at = chunkEnd;
+      return synthetic ? nodes(m.children, ns) : [node(m, ns)];
+    });
+    return ["{", code + source.slice(at, to), chunks];
   }
   const head: unknown[][] = [];
   // Where the body starts: past the frontmatter and a line break after it, which it skips and ours keeps as text
@@ -583,18 +630,42 @@ function astroOracle(source: string): Sig {
       const inner = n.type === "JSXElement" && n.closingElement && n.children[0]?.type !== "AstroScript";
       const gapInside = inner && dropped(n.children, n.openingElement.end, n.closingElement.start);
       if (gapInside) return gapInside;
+      // An expression's markup: its elements' content, and all up to the `}` of markup alone (`{<a/> b}`)
+      for (const m of n.type === "JSXExpressionContainer" ? markupIn(n) : []) {
+        const list = m.type === "JSXFragment" ? m.children : [m];
+        const to = m === n.expression && m.type === "JSXFragment" ? n.end - 1 : list.at(-1)?.end;
+        const gapIn = list.length > 0 && dropped(list, list[0].start, to);
+        if (gapIn) return gapIn;
+      }
       at = n.end;
       prev = n;
     }
   }
   const gap = dropped(ast.body, start, source.length);
   if (gap) return `error: the compiler drops ${JSON.stringify(gap.slice(0, 20))}`;
-  return mapNodes([...head, ...nodes(ast.body)], mergeTexts);
+  const sig = mapNodes([...head, ...nodes(ast.body)], mergeTexts);
+  return unterminated ? "error: an expression without its }" : sig;
 }
 
-/** Ours in the shape of Astro's AST: it reads a bogus comment `<!` opens and CDATA as doctypes. */
+/**
+ * Ours in the shape of Astro's AST: it reads a bogus comment `<!` opens and CDATA as doctypes,
+ * and drops an attribute's expression without JS (`<a {}>`, `<a {/* c *\/}>`).
+ */
 function astroShape(nodes: any[]): any[] {
-  return nodes.map((n) => (n[0] === "bc" && n[2] === "<!" ? ["d", `<!${n[1]}>`] : n[0] === "x" ? ["d", n[1]] : n));
+  const empty = ([name, value]: any[]) =>
+    name === null && value[0] === "{" && value[1].replace(/\/\*[^]*?\*\/|\/\/[^\n]*/g, "").trim() === "";
+  return nodes.map((n) => {
+    switch (n[0]) {
+      case "bc":
+        return n[2] === "<!" ? ["d", `<!${n[1]}>`] : n;
+      case "x":
+        return ["d", n[1]];
+      case "el":
+        return [n[0], n[1], n[2], n[3].filter((a: any[]) => !empty(a)), n[4]];
+      default:
+        return n;
+    }
+  });
 }
 
 function vueOracle(source: string): Sig {
@@ -931,18 +1002,23 @@ export const DIALECTS: Record<string, DialectSpec> = {
       // Astro drops a void element's end tag; we keep it in the text.
       "</br>": VOID_END_TAG,
       // It ends a tag name at a character no JSX name holds, reading the rest as an attribute; printed as written, it reads so again.
-      "punctuation in a name": /<[a-zA-Z][\w$.:-]*[^\w$.:\-\s/>]/,
+      // ... and an attribute name at a `<`.
+      "punctuation in a name": new RegExp(`<[a-zA-Z][\\w$.:-]*[^\\w$.:\\-\\s/>]|${IN_START_TAG}\\s[^\\s/>="'<]+<`),
       // We report a quote in an attribute name (DIVERGENCES.md#quotes-in-attribute-names); it reads one as part of it.
-      "quote in an attribute name": new RegExp(`${IN_START_TAG}\\s[^\\s/>="'<]*["']`),
+      // A name after whitespace or an expression value, or right after a quoted value
+      "quote in an attribute name": new RegExp(`${IN_START_TAG}(?:[\\s}][^\\s/>="'<]*|(?<=["']))["']`),
       // It drops the text after a `<script/>` up to the next tag.
       "text after <script/>": new RegExp(`<script\\b${TAG_BODY}\\/>[^<]`),
       // We report a `<` or `/` in a raw text element's end tag; it ends the tag there inside an element, at its `>` outside one.
       "< or / in a raw end tag": /<\/(?:script|style)[^>]*[</]/,
       // We report a `/` no `>` follows in a start tag (DIVERGENCES.md#slash-in-a-start-tag); it reads one as an attribute name or skips it.
       "slash in a start tag": new RegExp(`${IN_START_TAG}\\/(?!>)`),
+      // We report a raw text element without its end tag; in an element, it reads it empty and the markup after it as markup, or reports text after it.
+      "raw text without its end tag": /<(script|style)\b[^>]*>(?![^]*<\/\1)/,
     },
     pending: {
-      "expression": /[{}]|=\s*`/,
+      // The compiler reads `< p>` as markup in an expression, as JSX does; we report it.
+      "whitespace after < in an expression": /(?:[^\w\s)\]}"'`]|\breturn)\s*<\s+[\w$]/,
       "start-tag comment": new RegExp(`${IN_START_TAG}\\s/[/*]`),
       "fragment": /<\/?>/,
       "type arguments": /<[A-Za-z][\w.:-]*</,
