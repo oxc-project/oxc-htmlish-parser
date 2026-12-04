@@ -58,8 +58,6 @@ pub enum DiagnosticKind {
     UnterminatedExpression,
     /// Astro: a `}` that closes no expression.
     UnexpectedBrace,
-    /// Astro: a fragment (`<>`), not parsed yet.
-    AstroFragment,
 }
 
 impl Display for Diagnostic {
@@ -85,7 +83,6 @@ impl Display for Diagnostic {
             DiagnosticKind::UnclosedElement => "element without its end tag",
             DiagnosticKind::UnterminatedExpression => "unterminated expression",
             DiagnosticKind::UnexpectedBrace => "unexpected `}`",
-            DiagnosticKind::AstroFragment => "Astro fragments are not parsed yet",
         };
         write!(f, "{message} at {}..{}", self.span.start, self.span.end)
     }

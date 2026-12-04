@@ -1,0 +1,25 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root sfc=false
+  Element [1..1] "" Html end_tag=[7..10] "</>"
+    Text [2..3] "a" (-|-) content=[2..3] "a"
+    Element [4..5] "b" Html self_closing no_end_tag span_end=7
+  Text [10..11] "\n" (nl|nl)
+  Element [12..14] "ul" Html end_tag=[50..55] "</ul>"
+    AstroExpression [15..50] "{xs.map((x) => <><li>{x}</li> </>)}" code=[16..49] "xs.map((x) => <><li>{x}</li> </>)"
+      AstroChunk [30..48] "<><li>{x}</li> </>"
+        Element [31..31] "" Html end_tag=[45..48] "</>"
+          Element [33..35] "li" Html end_tag=[39..44] "</li>"
+            AstroExpression [36..39] "{x}" code=[37..38] "x"
+          Text [44..45] " " (sp|sp)
+  Text [55..56] "\n" (nl|nl)
+  AstroExpression [56..66] "{<>x</> y}" code=[57..65] "<>x</> y" markup
+    AstroChunk [57..65] "<>x</> y"
+      Element [58..58] "" Html end_tag=[60..63] "</>"
+        Text [59..60] "x" (-|-) content=[59..60] "x"
+      Text [63..65] " y" (sp|-) content=[64..65] "y"
+  Text [66..67] "\n" (nl|nl)
+  Element [68..69] "p" Html end_tag=[75..79] "</p>"
+    Element [71..71] "" Html end_tag=[72..75] "</>"
+  Text [79..80] "\n" (nl|nl)

@@ -31,7 +31,7 @@ pub fn check(root: &Root<'_>, id: NodeId) -> Result<(), String> {
                 }
                 // A new kind lists its own parts here
                 let parts: Vec<Span> = match &attribute.kind {
-                    AttributeKind::Plain | AttributeKind::AngularComment(_) => Vec::new(),
+                    AttributeKind::Plain | AttributeKind::StartTagComment(_) => Vec::new(),
                     // Its node: the value with its delimiters, or the attribute without one, its parent the element but none of its children
                     AttributeKind::AstroExpression(expression) => {
                         let node = &root[*expression];

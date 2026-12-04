@@ -8,6 +8,12 @@ impl Builder<'_> {
     pub(super) fn markup(&mut self) -> PResult<()> {
         let start = self.pos;
         match self.bytes[start + 1] {
+            // Astro's compiler reads JS comments before a name or the end tag's `/` as JSX does
+            // (`</* c */p>`, `<// c⏎p>`, `<// c⏎/p>`)
+            b'/' if self.rules.astro && matches!(self.byte(start + 2), Some(b'/' | b'*')) => {
+                let after = self.skip_js_trivia(start + 1);
+                if self.byte(after) == Some(b'/') { self.end_tag() } else { self.start_tag(after) }
+            }
             // As in the HTML tokenizer, `</` without a name right after it is a bogus comment (`</3>`);
             // htm's `<//>` aside (DIVERGENCES.md#end-tag-without-a-name).
             // Vue and Angular take whitespace before the name (`</ div>`, DIVERGENCES.md#end-tag-after-whitespace);
@@ -37,7 +43,7 @@ impl Builder<'_> {
             b'!' if self.starts_with_ci(start, "<!doctype") => self.doctype(),
             b'!' => self.bogus_comment(2),
             b'?' => self.bogus_comment(1),
-            _ => self.start_tag(),
+            _ => self.start_tag(start + 1),
         }
     }
 

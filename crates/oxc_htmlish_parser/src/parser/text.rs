@@ -98,6 +98,10 @@ impl Builder<'_> {
                     let (_, close) = self.expression(self.pos, false)?;
                     self.pos = close + 1;
                     start = self.pos;
+                    // A chunk's own child: its end is the chunk's to tell (the whitespace before a `}` is code)
+                    if matches!(self.nodes[self.parent().index()].kind, NodeKind::AstroChunk) {
+                        break;
+                    }
                     continue;
                 }
                 // The caller's to read: an expression's end, or an error
@@ -162,7 +166,8 @@ impl Builder<'_> {
         self.nodes[self.parent().index()].last_child.is_some_and(|last| {
             let node = &self.nodes[last.index()];
             node.span.end as usize == self.pos
-                && matches!(&node.kind, NodeKind::Element(el) if el.key == "math" && el.end_tag.is_some())
+                && matches!(&node.kind, NodeKind::Element(el)
+                    if el.key == "math" && el.end_tag.is_some() && el.content == Content::Normal)
         })
     }
 
