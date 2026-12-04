@@ -13,95 +13,63 @@ Root sfc=false
   Comment content=[239..341] " Prettier's tests: attributes.component.html, interpolation.component.html, real-world.component.html "
   Text [344..345] "\n" (nl|nl)
   Element [346..349] "div" Html end_tag=[499..505] "</div>"
-    @[350..359] "[ngClass]" =" [361..497] "{'btn-success': (dialog$ | async).level === dialogLevelEnum.SUCCESS, 'btn-warning': (dialog$ | async).level === dialogLevelEnum.WARNING}" Property target="ngClass" code="{'btn-success': (dialog$ | async).level === dialogLevelEnum.SUCCESS, 'btn-warning': (dialog$ | async).level === dialogLevelEnum.WARNING}" {"(dialog$ | async)" MemberObject { computed: false }: code="dialog$" | async[]} {"(dialog$ | async)" MemberObject { computed: false }: code="dialog$" | async[]}
+    @[350..359] "[ngClass]" =" [361..497] "{'btn-success': (dialog$ | async).level === dialogLevelEnum.SUCCESS, 'btn-warning': (dialog$ | async).level === dialogLevelEnum.WARNING}" Property target="ngClass" code="{'btn-success': (dialog$ | async).level === dialogLevelEnum.SUCCESS, 'btn-warning': (dialog$ | async).level === dialogLevelEnum.WARNING}" {"(dialog$ | async)": code="dialog$" | async[]} {"(dialog$ | async)": code="dialog$" | async[]}
   Text [505..506] "\n" (nl|nl)
   Element [507..508] "p" Html end_tag=[592..596] "</p>"
-    Interpolation expression=[511..590] " 'delete' | translate: {what: ('entities' | translate: {count: array.length})} " code="'delete'" | translate["{what: ('entities' | translate: {count: array.length})}" {"('entities' | translate: {count: array.length})" ObjectValue before}: code="'entities'" | translate["{count: array.length}"]}]
+    Interpolation expression=[511..590] " 'delete' | translate: {what: ('entities' | translate: {count: array.length})} " code="'delete'" | translate["{what: ('entities' | translate: {count: array.length})}" {"('entities' | translate: {count: array.length})": code="'entities'" | translate["{count: array.length}"]}]
   Text [596..597] "\n" (nl|nl)
   Element [598..601] "div" Html end_tag=[671..677] "</div>"
     Text [602..613] "Birthdate: " (-|sp) content=[602..612] "Birthdate:"
     Interpolation expression=[615..669] "(currentHero?.birthdate | date:'longDate') | uppercase" code="(currentHero?.birthdate | date:'longDate')" {"(currentHero?.birthdate | date:'longDate')": code="currentHero?.birthdate" | date["'longDate'"]} | uppercase[]
   Text [677..678] "\n" (nl|nl)
-  Comment content=[682..735] " The last value of an object, a trailing comma aside "
-  Text [738..739] "\n" (nl|nl)
-  Element [740..741] "p" Html end_tag=[808..812] "</p>"
-    Interpolation expression=[744..765] " {k: a | p: {x: 1} } " code="{k: a | p: {x: 1} }" {"a | p: {x: 1}" before}: code="a" | p["{x: 1}"]}
-    Text [767..768] " " (sp|sp)
-    Interpolation expression=[770..783] " {j: b | q,} " code="{j: b | q,}" {"b | q" before}: code="b" | q[]}
-    Text [785..786] " " (sp|sp)
-    Interpolation expression=[788..806] " {i: c | r, h: d} " code="{i: c | r, h: d}" {"c | r": code="c" | r[]}
-  Text [812..813] "\n" (nl|nl)
-  Comment content=[817..898] " A conditional after the pipe is its argument; before it, the pipe is its branch "
-  Text [901..902] "\n" (nl|nl)
-  Element [903..904] "p" Html end_tag=[960..964] "</p>"
-    Interpolation expression=[907..936] " {k: a | p: c ? d : {x: 1} } " code="{k: a | p: c ? d : {x: 1} }" {"a | p: c ? d : {x: 1}" before}: code="a" | p[?"c ? d : {x: 1}"]}
-    Text [938..939] " " (sp|sp)
-    Interpolation expression=[941..958] " (a ? b : c | p) " code=?"(a ? b : c | p)"
-  Text [964..965] "\n" (nl|nl)
-  Comment content=[969..1009] " A spread's expression, its parens kept "
-  Text [1012..1013] "\n" (nl|nl)
-  Element [1014..1015] "p" Html end_tag=[1126..1130] "</p>"
-    Interpolation expression=[1018..1042] " [...a | p, ...(b | q)] " code="[...a | p, ...(b | q)]" {"a | p" spread: code="a" | p[]} {"(b | q)" spread: code="b" | q[]}
-    Text [1044..1045] " " (sp|sp)
-    Interpolation expression=[1047..1072] " f(...(a | p), ...b | q) " code="f(...(a | p), ...b | q)" {"(a | p)" spread: code="a" | p[]} {"b | q" spread: code="b" | q[]}
-    Text [1074..1075] " " (sp|sp)
-    Interpolation expression=[1077..1107] " {...a | p, k: b, ...(c | q)} " code="{...a | p, k: b, ...(c | q)}" {"a | p" spread: code="a" | p[]} {"(c | q)" spread before}: code="c" | q[]}
-    Text [1109..1110] " " (sp|sp)
-    Interpolation expression=[1112..1124] " {...a | p} " code="{...a | p}" {"a | p" spread before}: code="a" | p[]}
-  Text [1130..1131] "\n" (nl|nl)
-  Comment content=[1135..1248] " Parens bound to what is around them: a call's callee, a member's object, a unary's argument; the others are not "
-  Text [1251..1252] "\n" (nl|nl)
-  Element [1253..1254] "p" Html end_tag=[1391..1395] "</p>"
-    Interpolation expression=[1257..1268] " (a | p).b " code="(a | p).b" {"(a | p)" MemberObject { computed: false }: code="a" | p[]}
-    Text [1270..1271] " " (sp|sp)
-    Interpolation expression=[1273..1285] " (a | p)?.b " code="(a | p)?.b" {"(a | p)" MemberObject { computed: false }: code="a" | p[]}
-    Text [1287..1288] " " (sp|sp)
-    Interpolation expression=[1290..1301] " (a | p)() " code="(a | p)()" {"(a | p)" Callee: code="a" | p[]}
-    Text [1303..1304] " " (sp|sp)
-    Interpolation expression=[1306..1319] " (a | p)?.() " code="(a | p)?.()" {"(a | p)" Callee: code="a" | p[]}
-    Text [1321..1322] " " (sp|sp)
-    Interpolation expression=[1324..1334] " !(a | p) " code="!(a | p)" {"(a | p)" UnaryArgument: code="a" | p[]}
+  Comment content=[682..726] " An object's values, a trailing comma aside "
+  Text [729..730] "\n" (nl|nl)
+  Element [731..732] "p" Html end_tag=[799..803] "</p>"
+    Interpolation expression=[735..756] " {k: a | p: {x: 1} } " code="{k: a | p: {x: 1} }" {"a | p: {x: 1}": code="a" | p["{x: 1}"]}
+    Text [758..759] " " (sp|sp)
+    Interpolation expression=[761..774] " {j: b | q,} " code="{j: b | q,}" {"b | q": code="b" | q[]}
+    Text [776..777] " " (sp|sp)
+    Interpolation expression=[779..797] " {i: c | r, h: d} " code="{i: c | r, h: d}" {"c | r": code="c" | r[]}
+  Text [803..804] "\n" (nl|nl)
+  Comment content=[808..889] " A conditional after the pipe is its argument; before it, the pipe is its branch "
+  Text [892..893] "\n" (nl|nl)
+  Element [894..895] "p" Html end_tag=[951..955] "</p>"
+    Interpolation expression=[898..927] " {k: a | p: c ? d : {x: 1} } " code="{k: a | p: c ? d : {x: 1} }" {"a | p: c ? d : {x: 1}": code="a" | p["c ? d : {x: 1}"]}
+    Text [929..930] " " (sp|sp)
+    Interpolation expression=[932..949] " (a ? b : c | p) " code="(a ? b : c | p)"
+  Text [955..956] "\n" (nl|nl)
+  Comment content=[960..1000] " A spread's expression, its parens kept "
+  Text [1003..1004] "\n" (nl|nl)
+  Element [1005..1006] "p" Html end_tag=[1117..1121] "</p>"
+    Interpolation expression=[1009..1033] " [...a | p, ...(b | q)] " code="[...a | p, ...(b | q)]" {"a | p": code="a" | p[]} {"(b | q)": code="b" | q[]}
+    Text [1035..1036] " " (sp|sp)
+    Interpolation expression=[1038..1063] " f(...(a | p), ...b | q) " code="f(...(a | p), ...b | q)" {"(a | p)": code="a" | p[]} {"b | q": code="b" | q[]}
+    Text [1065..1066] " " (sp|sp)
+    Interpolation expression=[1068..1098] " {...a | p, k: b, ...(c | q)} " code="{...a | p, k: b, ...(c | q)}" {"a | p": code="a" | p[]} {"(c | q)": code="c" | q[]}
+    Text [1100..1101] " " (sp|sp)
+    Interpolation expression=[1103..1115] " {...a | p} " code="{...a | p}" {"a | p": code="a" | p[]}
+  Text [1121..1122] "\n" (nl|nl)
+  Comment content=[1126..1190] " Parens stay in the span, but where they are all of an argument "
+  Text [1193..1194] "\n" (nl|nl)
+  Element [1195..1196] "p" Html end_tag=[1285..1289] "</p>"
+    Interpolation expression=[1199..1210] " (a | p).b " code="(a | p).b" {"(a | p)": code="a" | p[]}
+    Text [1212..1213] " " (sp|sp)
+    Interpolation expression=[1215..1225] " !(a | p) " code="!(a | p)" {"(a | p)": code="a" | p[]}
+    Text [1227..1228] " " (sp|sp)
+    Interpolation expression=[1230..1243] " x - (a | p) " code="x - (a | p)" {"(a | p)": code="a" | p[]}
+    Text [1245..1246] " " (sp|sp)
+    Interpolation expression=[1248..1259] " x!(a | p) " code="x!(a | p)" {"a | p": code="a" | p[]}
+    Text [1261..1262] " " (sp|sp)
+    Interpolation expression=[1264..1283] " f(x, (a | p) + 1) " code="f(x, (a | p) + 1)" {"(a | p)": code="a" | p[]}
+  Text [1289..1290] "\n" (nl|nl)
+  Element [1291..1292] "p" Html end_tag=[1400..1404] "</p>"
+    Interpolation expression=[1295..1312] " c ? (a | p) : d " code="c ? (a | p) : d" {"(a | p)": code="a" | p[]}
+    Text [1314..1315] " " (sp|sp)
+    Interpolation expression=[1317..1334] " (a | p) ? b : c " code="(a | p) ? b : c" {"(a | p)": code="a" | p[]}
     Text [1336..1337] " " (sp|sp)
-    Interpolation expression=[1339..1349] " -(a | p) " code="-(a | p)" {"(a | p)" UnaryArgument: code="a" | p[]}
-    Text [1351..1352] " " (sp|sp)
-    Interpolation expression=[1354..1370] " typeof (a | p) " code="typeof (a | p)" {"(a | p)" UnaryArgument: code="a" | p[]}
-    Text [1372..1373] " " (sp|sp)
-    Interpolation expression=[1375..1389] " void (a | p) " code="void (a | p)" {"(a | p)" UnaryArgument: code="a" | p[]}
-  Text [1395..1396] "\n" (nl|nl)
-  Element [1397..1398] "p" Html end_tag=[1531..1535] "</p>"
-    Interpolation expression=[1401..1413] " (a | p)[0] " code="(a | p)[0]" {"(a | p)" MemberObject { computed: true }: code="a" | p[]}
-    Text [1415..1416] " " (sp|sp)
-    Interpolation expression=[1418..1432] " (a | p)?.[0] " code="(a | p)?.[0]" {"(a | p)" MemberObject { computed: true }: code="a" | p[]}
-    Text [1434..1435] " " (sp|sp)
-    Interpolation expression=[1437..1449] " (a | p)!.b " code="(a | p)!.b" {"(a | p)": code="a" | p[]}
-    Text [1451..1452] " " (sp|sp)
-    Interpolation expression=[1454..1467] " x - (a | p) " code="x - (a | p)" {"(a | p)": code="a" | p[]}
-    Text [1469..1470] " " (sp|sp)
-    Interpolation expression=[1472..1483] " x!(a | p) " code="x!(a | p)" {"a | p": code="a" | p[]}
-    Text [1485..1486] " " (sp|sp)
-    Interpolation expression=[1488..1505] " c ? (a | p) : d " code=?"c ? (a | p) : d" {"(a | p)" Conditional { call_argument: false }: code="a" | p[]}
-    Text [1507..1508] " " (sp|sp)
-    Interpolation expression=[1510..1529] " f(x, (a | p) + 1) " code="f(x, (a | p) + 1)" {"(a | p)": code="a" | p[]}
-  Text [1535..1536] "\n" (nl|nl)
-  Element [1537..1538] "p" Html end_tag=[1691..1695] "</p>"
-    Interpolation expression=[1541..1561] " f(c ? (a | p) : d) " code="f(c ? (a | p) : d)" {"(a | p)" Conditional { call_argument: true }: code="a" | p[]}
-    Text [1563..1564] " " (sp|sp)
-    Interpolation expression=[1566..1583] " (a | p) ? b : c " code=?"(a | p) ? b : c" {"(a | p)" Conditional { call_argument: false }: code="a" | p[]}
-    Text [1585..1586] " " (sp|sp)
-    Interpolation expression=[1588..1602] " {k: (a | p)} " code="{k: (a | p)}" {"(a | p)" ObjectValue before}: code="a" | p[]}
-    Text [1604..1605] " " (sp|sp)
-    Interpolation expression=[1607..1621] " {...(a | p)} " code="{...(a | p)}" {"(a | p)" spread before}: code="a" | p[]}
-    Text [1623..1624] " " (sp|sp)
-    Interpolation expression=[1626..1638] " !(a | p).b " code="!(a | p).b" {"(a | p)" MemberObject { computed: false }: code="a" | p[]}
-    Text [1640..1641] " " (sp|sp)
-    Interpolation expression=[1643..1662] " c ? (a | p).b : d " code=?"c ? (a | p).b : d" {"(a | p)" MemberObject { computed: false }: code="a" | p[]}
-    Text [1664..1665] " " (sp|sp)
-    Interpolation expression=[1667..1689] " {k: c ? d : (a | p)} " code="{k: c ? d : (a | p)}" {"(a | p)" Conditional { call_argument: false }: code="a" | p[]}
-  Text [1695..1696] "\n" (nl|nl)
-  Element [1697..1698] "p" Html end_tag=[1776..1780] "</p>"
-    Interpolation expression=[1701..1722] " c ? (a | p) + 1 : d " code=?"c ? (a | p) + 1 : d" {"(a | p)": code="a" | p[]}
-    Text [1724..1725] " " (sp|sp)
-    Interpolation expression=[1727..1748] " x + (a | p) ? b : c " code=?"x + (a | p) ? b : c" {"(a | p)": code="a" | p[]}
-    Text [1750..1751] " " (sp|sp)
-    Interpolation expression=[1753..1774] " c ? d : (a | p) | q " code=?"c ? d : (a | p) | q" {"(a | p)" Conditional { call_argument: false }: code="a" | p[]}
-  Text [1780..1781] "\n" (nl|nl)
+    Interpolation expression=[1339..1353] " {k: (a | p)} " code="{k: (a | p)}" {"(a | p)": code="a" | p[]}
+    Text [1355..1356] " " (sp|sp)
+    Interpolation expression=[1358..1372] " {...(a | p)} " code="{...(a | p)}" {"(a | p)": code="a" | p[]}
+    Text [1374..1375] " " (sp|sp)
+    Interpolation expression=[1377..1398] " c ? d : (a | p) | q " code="c ? d : (a | p) | q" {"(a | p)": code="a" | p[]}
+  Text [1404..1405] "\n" (nl|nl)

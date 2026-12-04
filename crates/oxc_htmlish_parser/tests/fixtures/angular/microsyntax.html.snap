@@ -15,7 +15,7 @@ Root sfc=false
     Text [193..194] "c" (-|-) content=[193..194] "c"
   Text [198..199] "\n" (nl|nl)
   Element [200..201] "p" Html end_tag=[229..233] "</p>"
-    @[202..207] "*ngIf" =" [209..226] "a ? b : c; then t" Template target="ngIf" [None: Some("a ? b : c") code=?"a ? b : c"] [Some("then"): Some("t") code="t"]
+    @[202..207] "*ngIf" =" [209..226] "a ? b : c; then t" Template target="ngIf" [None: Some("a ? b : c") code="a ? b : c"] [Some("then"): Some("t") code="t"]
     Text [228..229] "d" (-|-) content=[228..229] "d"
   Text [233..234] "\n" (nl|nl)
   Element [235..236] "p" Html end_tag=[280..284] "</p>"

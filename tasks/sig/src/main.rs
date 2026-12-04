@@ -24,8 +24,7 @@ use oxc_htmlish_parser::{
     Allocator, Dialect, Parser,
     ast::{
         AngularAttribute, AngularBlock, AngularBlockParameterKind, AngularCode, AngularExpression,
-        AngularNestedPipeParent, AngularTemplateBinding, AttributeKind, Element, Interpolation,
-        NodeId, NodeKind, Root,
+        AngularTemplateBinding, AttributeKind, Element, Interpolation, NodeId, NodeKind, Root,
     },
 };
 use serde_json::{Value, json};
@@ -193,7 +192,7 @@ fn delay(time: &str) -> Option<f64> {
     number.parse::<f64>().ok().map(|n| n * scale)
 }
 
-/// `[code, [[name, [argument, …]], …], comment]`, each piece of code `[text, conditional]`
+/// `[code, [[name, [argument, …]], …], comment]`, each piece of code `[text, nested]` ([`code()`])
 fn expression(source: &str, e: &AngularExpression<'_>) -> Value {
     let pipes: Vec<Value> = e
         .pipes
@@ -206,37 +205,14 @@ fn expression(source: &str, e: &AngularExpression<'_>) -> Value {
     json!([code(source, &e.code), pipes, e.comment.map(|c| c.slice(source))])
 }
 
-/// A nested pipe's parens' parent, as `tasks/differential` names it.
-fn parent(parent: AngularNestedPipeParent) -> &'static str {
-    match parent {
-        AngularNestedPipeParent::Callee => "callee",
-        AngularNestedPipeParent::MemberObject { computed: false } => "member",
-        AngularNestedPipeParent::MemberObject { computed: true } => "index",
-        AngularNestedPipeParent::UnaryArgument => "unary",
-        AngularNestedPipeParent::Conditional { call_argument: false } => "conditional",
-        AngularNestedPipeParent::Conditional { call_argument: true } => "conditional-argument",
-        AngularNestedPipeParent::ObjectValue => "object",
-        AngularNestedPipeParent::Other => "other",
-    }
-}
-
-/// `[text, conditional, [[text, in_parens, last_value, spread, parent, expression], …]]`, the last its nested pipes
+/// `[text, [[text, in_parens, expression], …]]`, the last its nested pipes
 fn code(source: &str, code: &AngularCode) -> Value {
     let nested: Vec<Value> = code
         .nested
         .iter()
-        .map(|n| {
-            json!([
-                n.span.slice(source),
-                n.parens.is_some(),
-                n.last_value,
-                n.spread,
-                parent(n.parens.unwrap_or(AngularNestedPipeParent::Other)),
-                expression(source, &n.expression)
-            ])
-        })
+        .map(|n| json!([n.span.slice(source), n.parens, expression(source, &n.expression)]))
         .collect();
-    json!([code.span.slice(source), code.conditional, nested])
+    json!([code.span.slice(source), nested])
 }
 
 fn template_bindings(source: &str, bindings: &[AngularTemplateBinding]) -> Value {

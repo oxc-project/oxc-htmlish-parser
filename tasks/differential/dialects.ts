@@ -350,7 +350,7 @@ const PROPERTY_NAME = /^(?:bind(?:on)?-.+|\[\(.+\)\]|\[(?!\().+\])$/;
 const EVENT_NAME = /^(?:on-.+|\(.+\))$/;
 
 /** An action (an event binding's value) as Angular's compiler reads it, in `tasks/sig`'s shape (`["ac", …]`):
- * `[[statement, …], comment]`, each statement `[text, conditional]`; `null` for an empty one, `UNKNOWN` where it reports an error. */
+ * `[[statement, …], comment]`, each statement `[text, nested]`; `null` for an empty one, `UNKNOWN` where it reports an error. */
 function actionReading(code: string): unknown {
   const location = new ParseLocation(new ParseSourceFile(code, "t.html"), 0, 0, 0);
   const { ast, errors } = expressionParser.parseAction(code, new ParseSourceSpan(location, location), 0);
@@ -359,17 +359,14 @@ function actionReading(code: string): unknown {
   const commentText = comment === null ? null : code.slice(comment).replace(/[\x00-\x20\xa0]+$/, "");
   if (ast.constructor.name === "EmptyExpr") return commentText === null ? null : [[], commentText];
   const statements = ast.constructor.name === "Chain" ? ast.expressions : [ast];
-  // A statement's conditional is no fact: no pipe follows one, nor holds one
-  return [statements.map((n: any) => [pieceOf(code, n)[0], false, []]), commentText];
+  return [statements.map((n: any) => pieceOf(code, n)), commentText];
 }
 
-/** A piece of code: its text, whether its root, parens around it aside, is a conditional, and its nested pipes. */
+/** A piece of code: its text and its nested pipes. */
 function pieceOf(code: string, n: any): unknown[] {
-  let inner = n;
-  while (inner.constructor.name === "ParenthesizedExpression") inner = inner.expression;
   const nested: unknown[] = [];
   collectNested(code, n, false, nested);
-  return [code.slice(n.span.start, n.span.end), inner.constructor.name === "Conditional", nested];
+  return [code.slice(n.span.start, n.span.end), nested];
 }
 
 /** Where Angular reads an expression with pipes of its own below a piece's root (`parsePipe`):
@@ -383,27 +380,13 @@ const ELEMENTS: Record<string, string[]> = {
   ParenthesizedExpression: ["expression"],
 };
 
-/** What parens around a pipe are part of (`AngularNestedPipeParent`), by the node they are in and its key; `inArgs`: that node is a call's argument. */
-function parentOf(kind: string, key: string, inArgs: boolean): string {
-  if ((kind === "Call" || kind === "SafeCall") && key === "receiver") return "callee";
-  if ((kind === "PropertyRead" || kind === "SafePropertyRead") && key === "receiver") return "member";
-  if ((kind === "KeyedRead" || kind === "SafeKeyedRead") && key === "receiver") return "index";
-  if ((kind === "PrefixNot" || kind === "TypeofExpression" || kind === "VoidExpression") && key === "expression") return "unary";
-  if (kind === "Unary" && key === "expr") return "unary";
-  if (kind === "Conditional") return inArgs ? "conditional-argument" : "conditional";
-  return "other";
-}
-
-/** The outermost pipes below `n` taking an element's place, in `tasks/sig`'s shape (`[text, in_parens, last_value, spread, parent, expression]`);
+/** The outermost pipes below `n` taking an element's place, in `tasks/sig`'s shape (`[text, in_parens, expression]`);
  * one in a conditional's branch is no element, and a template literal's are not read.
- * `parent`: what `n` is part of (`parentOf`); `inArgs`: `n` is a call's argument. */
-type Context = { inValue?: boolean; lastValue?: boolean; spread?: boolean; parent?: string; inArgs?: boolean };
-
-function collectNested(code: string, n: any, element: boolean, out: unknown[], context: Context = {}): void {
-  const { inValue = false, lastValue = false, spread = false, parent = "other", inArgs = false } = context;
+ * `inValue`: `n` is an object's value or a spread's expression, whose parens stay. */
+function collectNested(code: string, n: any, element: boolean, out: unknown[], inValue = false): void {
   if (n === null || typeof n !== "object") return;
   if (Array.isArray(n)) {
-    n.forEach((child) => collectNested(code, child, element, out, { inArgs }));
+    n.forEach((child) => collectNested(code, child, element, out));
     return;
   }
   if (!("span" in n)) return;
@@ -414,27 +397,20 @@ function collectNested(code: string, n: any, element: boolean, out: unknown[], c
     const pipe = n.expression;
     out.push(
       element && !inValue
-        ? [code.slice(pipe.span.start, pipe.span.end), false, false, false, "other", nestedReading(code, pipe)]
-        : [code.slice(n.span.start, n.span.end), true, lastValue, spread, parent, nestedReading(code, pipe)],
+        ? [code.slice(pipe.span.start, pipe.span.end), false, nestedReading(code, pipe)]
+        : [code.slice(n.span.start, n.span.end), true, nestedReading(code, pipe)],
     );
     return;
   }
   // A spread's expression is the element, whose parens stay, as an object's value's
-  if (kind === "SpreadElement" && element) return collectNested(code, n.expression, true, out, { inValue: true, lastValue, spread: true });
+  if (kind === "SpreadElement" && element) return collectNested(code, n.expression, true, out, true);
   // An object's values, a spread's among them (`{...a}`, a key of kind `spread`)
   if (kind === "LiteralMap") {
-    n.values.forEach((value: any, i: number) =>
-      collectNested(code, value, true, out, {
-        inValue: true,
-        lastValue: i === n.values.length - 1,
-        spread: n.keys[i].kind === "spread",
-        parent: n.keys[i].kind === "spread" ? "other" : "object",
-      }),
-    );
+    n.values.forEach((value: any) => collectNested(code, value, true, out, true));
     return;
   }
   if (kind === "BindingPipe" && element) {
-    out.push([code.slice(n.span.start, n.span.end), false, lastValue, spread, "other", nestedReading(code, n)]);
+    out.push([code.slice(n.span.start, n.span.end), false, nestedReading(code, n)]);
     return;
   }
   const elements = ELEMENTS[kind] ?? [];
@@ -442,9 +418,7 @@ function collectNested(code: string, n: any, element: boolean, out: unknown[], c
     if (key === "span" || key === "sourceSpan" || key === "nameSpan" || key === "argumentSpan") continue;
     // A unary's operand is also its `right` (`-a` is a `0 - a` binary): read it once, as `expr`
     if (kind === "Unary" && (key === "left" || key === "right")) continue;
-    const isElement = elements.includes(key) && kind !== "ParenthesizedExpression";
-    const args = (kind === "Call" || kind === "SafeCall") && key === "args";
-    collectNested(code, child, isElement, out, { parent: parentOf(kind, key, inArgs), inArgs: args });
+    collectNested(code, child, elements.includes(key) && kind !== "ParenthesizedExpression", out);
   }
 }
 

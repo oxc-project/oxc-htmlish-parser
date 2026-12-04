@@ -369,7 +369,7 @@ impl Interpolation<'_> {
 #[derive(Debug)]
 pub struct AngularExpression<'a> {
     /// The code before the first pipe at the root, and before the comment.
-    /// A pipe not at the root stays in it: in brackets ([`AngularCode::nested`]), a template literal's `${}`, a conditional's branch ([`AngularCode::conditional`]).
+    /// A pipe not at the root stays in it: in brackets ([`AngularCode::nested`]), a template literal's `${}`, a conditional's branch (`a ? b : c | p` is `a ? b : (c | p)`).
     pub code: AngularCode<'a>,
     pub pipes: ArenaVec<'a, AngularPipe<'a>>,
     /// `//` to the end, its trailing whitespace left out: Angular reads no code past it, line breaks included.
@@ -406,10 +406,6 @@ pub struct AngularPipe<'a> {
 #[derive(Debug)]
 pub struct AngularCode<'a> {
     pub span: Span,
-    /// Its root is a conditional, parens around all of it aside (`a ? b : c`, `(a ? b : c)`):
-    /// a pipe after it is its branch's unless it is in parens (`a ? b : c | p` is `a ? b : (c | p)`).
-    /// `false` for a statement, which no pipe follows.
-    pub conditional: bool,
     /// The expressions with pipes below its root, outermost ones, in order:
     /// in parens (`(a | p).b`), an argument (`f(a | p)`), an array's element, an object's value, an index (`a[b | p]`),
     /// a spread's (`[...a | p]`).
@@ -424,31 +420,9 @@ pub struct AngularNestedPipe<'a> {
     /// Parens that are all of an argument, an index or an array's element (`f((a | p))`, `[(a | p)]`) are not part of it:
     /// Angular reads the pipe there without them too (an object's value keeps them, as Prettier does: `{a: (b | p)}`, and a spread's, as written: `[...(a | p)]`).
     pub span: Span,
-    /// Its parens, part of `span`, by what they are part of as Angular reads them; `None` without parens.
-    pub parens: Option<AngularNestedPipeParent>,
-    /// It is the last value of an object, or in parens all of it, a trailing `,` aside: right before its `}` (`{a: b | p: {c: 1}}`).
-    pub last_value: bool,
-    /// It is a spread's expression, in parens or not (`[...a | p]`, `{...(a | p)}`).
-    pub spread: bool,
+    /// Its parens are part of `span`.
+    pub parens: bool,
     pub expression: ArenaBox<'a, AngularExpression<'a>>,
-}
-
-/// What an [`AngularNestedPipe`]'s parens are part of: what follows them first (`!(a | p).b` is a member's object), then what precedes them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AngularNestedPipeParent {
-    /// A call's callee: `(a | p)()`, `(a | p)?.()`.
-    Callee,
-    /// A member's object: `(a | p).b`, `(a | p)?.b`; an index's (`computed`): `(a | p)[0]`, `(a | p)?.[0]`.
-    MemberObject { computed: bool },
-    /// A prefix operator's argument: `!(a | p)`, `-(a | p)`, `typeof (a | p)`.
-    UnaryArgument,
-    /// A conditional's test or branch: `c ? (a | p) : d`.
-    /// `call_argument`, of the conditional: it is a call's argument (`f(c ? (a | p) : d)`).
-    Conditional { call_argument: bool },
-    /// All of an object's value: `{k: (a | p)}`.
-    ObjectValue,
-    /// Anything else: a binary's operand, a spread's argument, a pipe's argument, a non-null assertion's (`(a | p)!`).
-    Other,
 }
 
 #[derive(Clone, Copy, Debug)]
