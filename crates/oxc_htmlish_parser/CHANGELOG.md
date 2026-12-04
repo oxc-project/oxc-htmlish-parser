@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.13](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.12...oxc-htmlish-parser-v0.0.13) - 2026-12-04
+
+### Added
+
+- *(astro)* tell the elements Astro's compiler renders as a component or a slot ([#62](https://github.com/oxc-project/oxc-htmlish-parser/pull/62))
+- *(parser)* [**breaking**] parse Astro fragments, start-tag comments and type arguments ([#58](https://github.com/oxc-project/oxc-htmlish-parser/pull/58))
+- *(parser)* [**breaking**] parse Astro expressions ([#56](https://github.com/oxc-project/oxc-htmlish-parser/pull/56))
+- *(parser)* [**breaking**] add the Astro dialect, its markup and frontmatter ([#55](https://github.com/oxc-project/oxc-htmlish-parser/pull/55))
+
+### Other
+
+- *(parser/angular)* [**breaking**] drop the Angular pipe fields the formatter no longer reads ([#60](https://github.com/oxc-project/oxc-htmlish-parser/pull/60))
+
 ## [0.0.12](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.11...oxc-htmlish-parser-v0.0.12) - 2026-12-02
 
 ### Added
