@@ -10,10 +10,10 @@ Root sfc=false
       AstroExpression [26..29] "{1}" code=[27..28] "1"
     Text [30..31] "x" (-|-) content=[30..31] "x"
   Text [37..38] "\n" (nl|nl)
-  Element [39..43] "C<T>" Html key="C" self_closing no_end_tag span_end=47
+  Element [39..43] "C<T>" Html key="C" component self_closing no_end_tag span_end=47
     @[44..45] "a"
   Text [47..48] "\n" (nl|nl)
-  Element [49..69] "List<{ id: number }>" Html key="List" self_closing no_end_tag span_end=116
+  Element [49..69] "List<{ id: number }>" Html key="List" component self_closing no_end_tag span_end=116
     @[70..75] "items" ={ [77..79] "xs" expression
       AstroExpression [76..80] "{xs}" code=[77..79] "xs"
     @[81..87] "render" ={ [89..113] "(x) => < li>{x.id}</ li>" expression
@@ -25,13 +25,13 @@ Root sfc=false
   Element [118..123] "input" Html void no_end_tag span_end=134
     @[123..133] "{disabled}" expression
       AstroExpression [123..133] "{disabled}" code=[124..132] "disabled"
-  Element [135..139] "Card" Html self_closing no_end_tag span_end=151
+  Element [135..139] "Card" Html component self_closing no_end_tag span_end=151
     @[139..149] "{...props}" expression
       AstroExpression [139..149] "{...props}" code=[140..148] "...props"
   Text [151..152] "\n" (nl|nl)
-  Element [153..175] "Card /* note */ <Item>" Html key="Card" self_closing no_end_tag span_end=178
+  Element [153..175] "Card /* note */ <Item>" Html key="Card" component self_closing no_end_tag span_end=178
   Text [178..179] "\n" (nl|nl)
-  Element [180..183] "Foo" Html end_tag=[218..224] "</Foo>"
+  Element [180..183] "Foo" Html component end_tag=[218..224] "</Foo>"
     @[185..190] "title" =" [192..193] "a"
     @[197..198] "b" ={ [200..201] "1" expression
       AstroExpression [199..202] "{1}" code=[200..201] "1"

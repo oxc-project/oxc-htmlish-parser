@@ -94,12 +94,12 @@ Root sfc=false
   AstroExpression [505..513] "{1. / 2}" code=[506..512] "1. / 2"
   AstroExpression [513..533] "{a && <C extends />}" code=[514..532] "a && <C extends />"
     AstroChunk [519..532] "<C extends />"
-      Element [520..521] "C" Html self_closing no_end_tag span_end=532
+      Element [520..521] "C" Html component self_closing no_end_tag span_end=532
         @[522..529] "extends"
   Text [533..534] "\n" (nl|nl)
   AstroExpression [534..547] "{a\u{a0}&&\u{a0}<C/>}" code=[535..546] "a\u{a0}&&\u{a0}<C/>"
     AstroChunk [542..546] "<C/>"
-      Element [543..544] "C" Html self_closing no_end_tag span_end=546
+      Element [543..544] "C" Html component self_closing no_end_tag span_end=546
   AstroExpression [547..557] "{\u{a0}<a/>\u{a0}}" code=[548..556] "\u{a0}<a/>\u{a0}" markup
     AstroChunk [550..556] "<a/>\u{a0}"
       Element [551..552] "a" Html self_closing no_end_tag span_end=554

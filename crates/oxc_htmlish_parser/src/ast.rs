@@ -139,6 +139,8 @@ pub struct Element<'a> {
     pub void: bool,
     /// How the content between the tags was read.
     pub content: Content,
+    /// What Astro's compiler renders it as; [`AstroElement::Html`] in every other dialect.
+    pub astro: AstroElement,
     /// HTML drops a line break right after the start tag (`pre` / `textarea` / `listing`, in the HTML namespace).
     pub ignores_first_lf: bool,
     /// That line break was there; it is not part of any child.
@@ -156,6 +158,19 @@ pub struct EndTag {
     pub name: Span,
     /// What follows the name before the `>`, trimmed, which HTML ignores (`foo` of `</div foo>`).
     pub ignored: Option<Span>,
+}
+
+/// What Astro's compiler renders an element as, by its name (`is_component_name`, `is_custom_element`) and `is:inline`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AstroElement {
+    /// Written into the page as its tags (a fragment `<>` too, whose children are).
+    #[default]
+    Html,
+    /// Rendered by its component (`$$renderComponent`), its children passed as slots:
+    /// a name starting in an ASCII uppercase letter or holding `.` or `:` (`Card.Header`), or a custom element's, holding `-`.
+    Component,
+    /// A `<slot>` without `is:inline` (`$$renderSlot`): the children its component is passed, or its own as the fallback.
+    Slot,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -293,6 +293,19 @@ impl<'a> Builder<'a> {
             tag.content
         };
 
+        let astro = if !self.rules.astro {
+            AstroElement::Html
+        } else if key.starts_with(|c: char| c.is_ascii_uppercase()) || key.contains(['.', ':', '-'])
+        {
+            AstroElement::Component
+        } else if key == "slot"
+            && !attributes.iter().any(|a| a.name.slice(self.source) == "is:inline")
+        {
+            AstroElement::Slot
+        } else {
+            AstroElement::Html
+        };
+
         let tag_span = span(start, at);
         let element = Element {
             name: written,
@@ -303,6 +316,7 @@ impl<'a> Builder<'a> {
             self_closing,
             void: tag.void,
             content,
+            astro,
             ignores_first_lf: tag.ignores_first_lf,
             leading_lf: false,
             end_tag: None,
