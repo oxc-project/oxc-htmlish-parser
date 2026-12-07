@@ -95,7 +95,7 @@ impl Builder<'_> {
                 }
                 b'{' if astro => {
                     self.push_text(start, self.pos);
-                    let (_, close) = self.expression(self.pos, false)?;
+                    let (_, close, _) = self.expression(self.pos, Place::Child)?;
                     self.pos = close + 1;
                     start = self.pos;
                     // A chunk's own child: its end is the chunk's to tell (the whitespace before a `}` is code)

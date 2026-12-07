@@ -7,8 +7,8 @@
 use oxc_htmlish_parser::{
     Span,
     ast::{
-        AngularAttribute, AngularBlockParameterKind, AngularTemplateBinding, AttributeKind, NodeId,
-        NodeKind, Root,
+        AngularAttribute, AngularBlockParameterKind, AngularTemplateBinding, AstroExpressionKind,
+        AttributeKind, NodeId, NodeKind, Root,
     },
 };
 
@@ -33,7 +33,8 @@ pub fn check(root: &Root<'_>, id: NodeId) -> Result<(), String> {
                 let parts: Vec<Span> = match &attribute.kind {
                     AttributeKind::Plain | AttributeKind::StartTagComment(_) => Vec::new(),
                     // Its node: the value with its delimiters, or the attribute without one, its parent the element but none of its children
-                    AttributeKind::AstroExpression(expression) => {
+                    AttributeKind::AstroExpression(expression)
+                    | AttributeKind::AstroSpread(expression) => {
                         let node = &root[*expression];
                         let delimited = attribute
                             .value
@@ -157,7 +158,11 @@ pub fn check(root: &Root<'_>, id: NodeId) -> Result<(), String> {
         NodeKind::AstroExpression(e) => {
             let chunks = root.children(id).count();
             if !(parent.span.start <= e.code.start && e.code.end <= parent.span.end)
-                || (e.markup && chunks != 1)
+                || match e.kind {
+                    AstroExpressionKind::Code => false,
+                    AstroExpressionKind::Markup => chunks != 1,
+                    AstroExpressionKind::Empty { .. } => chunks != 0,
+                }
                 || root.children(id).any(|(_, n)| !matches!(n.kind, NodeKind::AstroChunk))
             {
                 return Err(format!("expression {e:?} in {:?} with {chunks} chunks", parent.span));

@@ -7,8 +7,8 @@ Root sfc=false
       AstroExpression [5..8] "{c}" code=[6..7] "c"
     @[9..12] "{d}" expression
       AstroExpression [9..12] "{d}" code=[10..11] "d"
-    @[13..19] "{...e}" expression
-      AstroExpression [13..19] "{...e}" code=[17..18] "e" spread
+    @[13..19] "{...e}" spread
+      AstroExpression [13..19] "{...e}" code=[17..18] "e"
     @[20..30] "{{ f: 1 }}" expression
       AstroExpression [20..30] "{{ f: 1 }}" code=[21..29] "{ f: 1 }"
     @[31..32] "g" =` [34..39] "h${i}" expression
@@ -40,10 +40,14 @@ Root sfc=false
           Element [114..115] "b" Html self_closing no_end_tag span_end=117
   Text [122..123] "\n" (nl|nl)
   Element [124..125] "C" Html component self_closing no_end_tag span_end=161
-    @[126..134] "{ ...p }" expression
-      AstroExpression [126..134] "{ ...p }" code=[131..133] "p " spread
+    @[126..134] "{ ...p }" spread
+      AstroExpression [126..134] "{ ...p }" code=[131..133] "p "
     @[135..149] "{/* c */ ...q}" expression
       AstroExpression [135..149] "{/* c */ ...q}" code=[136..148] "/* c */ ...q"
     @[150..151] "r" ={ [153..157] "...s" expression
       AstroExpression [152..158] "{...s}" code=[153..157] "...s"
   Text [161..162] "\n" (nl|nl)
+  Element [163..164] "C" Html component self_closing no_end_tag span_end=179
+    @[165..176] "{\u{a0}...nbsp}" spread
+      AstroExpression [165..176] "{\u{a0}...nbsp}" code=[171..175] "nbsp"
+  Text [179..180] "\n" (nl|nl)
