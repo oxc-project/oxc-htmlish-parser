@@ -111,3 +111,8 @@ Root sfc=false
       Element [566..567] "a" Html self_closing no_end_tag span_end=569
       AstroExpression [569..572] "{b}" code=[570..571] "b"
   Text [574..575] "\n" (nl|nl)
+  Element [576..577] "p" Html end_tag=[597..601] "</p>"
+    AstroExpression [578..587] "{/* c */}" code=[579..586] "/* c */" empty
+    AstroExpression [587..590] "{ }" code=[588..589] " " empty
+    AstroExpression [590..597] "{// d\n}" code=[591..596] "// d\n" empty
+  Text [601..602] "\n" (nl|nl)

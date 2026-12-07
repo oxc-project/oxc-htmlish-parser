@@ -13,6 +13,7 @@ use crate::{
     diagnostic::{Diagnostic, DiagnosticKind},
     span::{Span, span},
 };
+use astro::Place;
 use tags::Tag;
 
 mod angular;

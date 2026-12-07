@@ -20,12 +20,23 @@ use memchr::{memchr3, memchr3_iter};
 
 use super::*;
 
+/// Where an Astro expression is ([`Builder::expression`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Place {
+    /// Among the children (`{a}` in text).
+    Child,
+    /// An attribute's value (`a={b}`, ``a=`b` ``).
+    Value,
+    /// An attribute's without a name: a shorthand's (`{a}`) or a spread's (`{...a}`).
+    Nameless,
+}
+
 /// What ends a chunk's markup ([`NodeKind::AstroChunk`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Chunk {
     /// Anything but whitespace and a sibling after one: JS follows.
     Js,
-    /// The expression's `}`, the whitespace before it aside ([`AstroExpression::markup`]).
+    /// The expression's `}`, the whitespace before it aside ([`AstroExpressionKind::Markup`]).
     Markup,
 }
 
@@ -40,11 +51,15 @@ impl Builder<'_> {
     }
 
     /// The expression at `open`, a `{` or, in an attribute's value, a template literal's backtick:
-    /// its node and where its closing delimiter is.
+    /// its node, where its closing delimiter is, and whether it is a spread's (a [`Place::Nameless`] one's `...`).
     /// An attribute's is none of the element's children (its parent is set once the element's node is).
-    pub(super) fn expression(&mut self, open: usize, attribute: bool) -> PResult<(NodeId, usize)> {
-        let kind =
-            NodeKind::AstroExpression(AstroExpression { code: span(open, open), markup: false });
+    pub(super) fn expression(
+        &mut self,
+        open: usize,
+        place: Place,
+    ) -> PResult<(NodeId, usize, bool)> {
+        let attribute = place != Place::Child;
+        let kind = NodeKind::AstroExpression(AstroExpression::default());
         let id = if attribute {
             self.nodes.push(Node {
                 kind,
@@ -67,12 +82,28 @@ impl Builder<'_> {
         } else {
             self.js(id, open)?
         };
-        let code =
-            if self.bytes[open] == b'`' { span(open, close + 1) } else { span(open + 1, close) };
+        let backtick = self.bytes[open] == b'`';
+        // Only whitespace before the `...`: a comment there is code, which the argument would lose
+        let argument = self.skip_js_ws(open + 1);
+        let spread = place == Place::Nameless && self.bytes[argument..].starts_with(b"...");
+        let code = if backtick {
+            span(open, close + 1)
+        } else if spread {
+            span(argument + 3, close)
+        } else {
+            span(open + 1, close)
+        };
+        let kind = if markup {
+            AstroExpressionKind::Markup
+        } else if !backtick && first == close {
+            AstroExpressionKind::Empty
+        } else {
+            AstroExpressionKind::Code
+        };
         let node = &mut self.nodes[id.index()];
-        node.kind = NodeKind::AstroExpression(AstroExpression { code, markup });
+        node.kind = NodeKind::AstroExpression(AstroExpression { code, kind });
         node.span = span(open, close + 1);
-        Ok((id, close))
+        Ok((id, close, spread))
     }
 
     /// Lexes JS from `open`, a `{` or a template literal's backtick, up to its closing delimiter, and returns where that is;

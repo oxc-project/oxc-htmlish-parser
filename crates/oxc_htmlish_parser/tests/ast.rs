@@ -12,8 +12,8 @@ use oxc_htmlish_parser::{
     Allocator, Dialect, Parser, Span,
     ast::{
         AngularAttribute, AngularBlockParameterKind, AngularCode, AngularExpression,
-        AngularTemplateBinding, AstroElement, Attribute, AttributeKind, Content, Interpolation,
-        NodeId, NodeKind, Quote, Root, Whitespace,
+        AngularTemplateBinding, AstroElement, AstroExpressionKind, Attribute, AttributeKind,
+        Content, Interpolation, NodeId, NodeKind, Quote, Root, Whitespace,
     },
 };
 
@@ -182,8 +182,12 @@ impl Printer<'_, '_> {
             NodeKind::EndTag(tag) => format!("EndTag name={}", q(tag.name)),
             NodeKind::AstroFrontmatter(n) => format!("AstroFrontmatter code={}", q(n.code)),
             NodeKind::AstroExpression(e) => {
-                let markup = if e.markup { " markup" } else { "" };
-                format!("AstroExpression {} code={}{markup}", q(node.span), q(e.code))
+                let kind = match e.kind {
+                    AstroExpressionKind::Code => "",
+                    AstroExpressionKind::Markup => " markup",
+                    AstroExpressionKind::Empty => " empty",
+                };
+                format!("AstroExpression {} code={}{kind}", q(node.span), q(e.code))
             }
             NodeKind::AstroChunk => format!("AstroChunk {}", q(node.span)),
             NodeKind::AngularBlock(b) => {
@@ -299,6 +303,7 @@ impl Printer<'_, '_> {
         match &attribute.kind {
             AttributeKind::Plain => {}
             AttributeKind::AstroExpression(_) => line.push_str(" expression"),
+            AttributeKind::AstroSpread(_) => line.push_str(" spread"),
             AttributeKind::StartTagComment(kind) => write!(line, " comment({kind:?})").unwrap(),
             AttributeKind::Angular(kind) => {
                 let name = match kind {
@@ -400,7 +405,9 @@ impl Printer<'_, '_> {
             }
         }
         self.line(&line);
-        if let AttributeKind::AstroExpression(expression) = attribute.kind {
+        if let AttributeKind::AstroExpression(expression) | AttributeKind::AstroSpread(expression) =
+            attribute.kind
+        {
             self.depth += 1;
             self.node(expression);
             self.depth -= 1;

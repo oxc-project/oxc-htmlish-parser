@@ -160,17 +160,25 @@ pub struct EndTag {
     pub ignored: Option<Span>,
 }
 
-/// What Astro's compiler renders an element as, by its name (`is_component_name`, `is_custom_element`) and `is:inline`.
+/// What Astro's compiler renders an element as, by its name ([`Self::is_component_name`]) and `is:inline`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AstroElement {
     /// Written into the page as its tags (a fragment `<>` too, whose children are).
     #[default]
     Html,
-    /// Rendered by its component (`$$renderComponent`), its children passed as slots:
+    /// Rendered by its component (`$$renderComponent`), its children passed as slots, its attributes as props:
     /// a name starting in an ASCII uppercase letter or holding `.` or `:` (`Card.Header`), or a custom element's, holding `-`.
     Component,
     /// A `<slot>` without `is:inline` (`$$renderSlot`): the children its component is passed, or its own as the fallback.
     Slot,
+}
+
+impl AstroElement {
+    /// Astro's compiler renders an element of this name (its [`Element::key`]) as a [`Self::Component`],
+    /// for a reader that has only the name (`is_component_name || is_custom_element` in `@astrojs/compiler-rs`).
+    pub fn is_component_name(key: &str) -> bool {
+        key.starts_with(|c: char| c.is_ascii_uppercase()) || key.contains(['.', ':', '-'])
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -233,10 +241,12 @@ pub enum AttributeKind<'a> {
     /// An Angular or Astro start-tag comment, among the attributes as written: [`Attribute::name`] is all of it, and there is no value.
     StartTagComment(StartTagComment),
     Angular(AngularAttribute<'a>),
-    /// An Astro expression: the value's (`a={b}`, ``a=`b` ``), or the attribute's without a name, which [`Attribute::name`] is all of
-    /// (`{a}`, `{...a}`, and no value).
+    /// An Astro expression: the value's (`a={b}`, ``a=`b` ``), or a shorthand's, which [`Attribute::name`] is all of (`{a}`, and no value).
     /// The node is reached from here only: its parent is the element, but it is none of its children.
     AstroExpression(NodeId),
+    /// An Astro spread attribute (`{...a}`, `{ ...a }`, only whitespace before the `...`), which [`Attribute::name`] is all of, and no value:
+    /// its expression, whose code is the argument after the `...`; reached as [`Self::AstroExpression`]'s.
+    AstroSpread(NodeId),
 }
 
 /// The kind of a start-tag comment ([`AttributeKind::StartTagComment`]).
@@ -661,14 +671,25 @@ pub struct AstroFrontmatter {
     pub code: Span,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct AstroExpression {
-    /// The JS between the braces, a template literal value's with its backticks;
+    /// The JS between the braces, a template literal value's with its backticks, a spread's after its `...`;
     /// the node's chunks are holes in it.
     pub code: Span,
+    pub kind: AstroExpressionKind,
+}
+
+/// What an Astro expression holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AstroExpressionKind {
+    /// JS, its markup at chunks (`{a && <b/>}`).
+    #[default]
+    Code,
     /// Markup up to the `}`, as Astro's compiler reads a `{` whitespace, JS comments and `<` follow where children go:
     /// `{<a/> && b}` is an `a` and the text ` && b`, one chunk; what is before it, and the whitespace after it, in `code`.
-    pub markup: bool,
+    Markup,
+    /// No code, only whitespace and comments (`{}`, `{/* c */}`), which renders nothing.
+    Empty,
 }
 
 #[derive(Clone, Copy, Debug)]

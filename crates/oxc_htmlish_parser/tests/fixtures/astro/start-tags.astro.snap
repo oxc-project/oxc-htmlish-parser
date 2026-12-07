@@ -26,8 +26,8 @@ Root sfc=false
     @[123..133] "{disabled}" expression
       AstroExpression [123..133] "{disabled}" code=[124..132] "disabled"
   Element [135..139] "Card" Html component self_closing no_end_tag span_end=151
-    @[139..149] "{...props}" expression
-      AstroExpression [139..149] "{...props}" code=[140..148] "...props"
+    @[139..149] "{...props}" spread
+      AstroExpression [139..149] "{...props}" code=[143..148] "props"
   Text [151..152] "\n" (nl|nl)
   Element [153..175] "Card /* note */ <Item>" Html key="Card" component self_closing no_end_tag span_end=178
   Text [178..179] "\n" (nl|nl)
