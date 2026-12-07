@@ -36,7 +36,7 @@ pub(super) enum Place {
 pub(super) enum Chunk {
     /// Anything but whitespace and a sibling after one: JS follows.
     Js,
-    /// The expression's `}`, the whitespace before it aside ([`AstroExpression::markup`]).
+    /// The expression's `}`, the whitespace before it aside ([`AstroExpressionKind::Markup`]).
     Markup,
 }
 
