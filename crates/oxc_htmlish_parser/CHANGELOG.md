@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.15](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.14...oxc-htmlish-parser-v0.0.15) - 2026-12-07
+
+### Added
+
+- *(astro)* [**breaking**] tell an expression whose code holds a comma in no bracket ([#66](https://github.com/oxc-project/oxc-htmlish-parser/pull/66))
+
 ## [0.0.14](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.13...oxc-htmlish-parser-v0.0.14) - 2026-12-07
 
 ### Added
