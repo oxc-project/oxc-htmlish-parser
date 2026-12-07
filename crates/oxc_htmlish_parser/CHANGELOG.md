@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.14](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.13...oxc-htmlish-parser-v0.0.14) - 2026-12-07
+
+### Added
+
+- *(astro)* [**breaking**] tell a spread attribute and an Astro expression's kind ([#64](https://github.com/oxc-project/oxc-htmlish-parser/pull/64))
+
 ## [0.0.13](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.12...oxc-htmlish-parser-v0.0.13) - 2026-12-04
 
 ### Added
