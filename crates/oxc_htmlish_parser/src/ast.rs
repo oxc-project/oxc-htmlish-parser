@@ -680,16 +680,24 @@ pub struct AstroExpression {
 }
 
 /// What an Astro expression holds.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AstroExpressionKind {
     /// JS, its markup at chunks (`{a && <b/>}`).
-    #[default]
-    Code,
+    /// `top_level_comma`: a `,` in no bracket, template literal or chunk (`{a, b}`), a sequence's,
+    /// which reads as more than one value where Astro's compiler puts the code in a call's arguments (`$$addAttribute(a, b, "x")`);
+    /// a type argument or parameter list's too, which the lexer does not tell from comparisons (`f<A, B>()`, `<T,>(x: T) => x`).
+    Code { top_level_comma: bool },
     /// Markup up to the `}`, as Astro's compiler reads a `{` whitespace, JS comments and `<` follow where children go:
     /// `{<a/> && b}` is an `a` and the text ` && b`, one chunk; what is before it, and the whitespace after it, in `code`.
     Markup,
     /// No code, only whitespace and comments (`{}`, `{/* c */}`), which renders nothing.
     Empty,
+}
+
+impl Default for AstroExpressionKind {
+    fn default() -> Self {
+        Self::Code { top_level_comma: false }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

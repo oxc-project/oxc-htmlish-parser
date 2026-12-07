@@ -75,10 +75,10 @@ impl Builder<'_> {
         };
         let first = self.skip_js_trivia(open + 1);
         let markup = !attribute && self.chunk_name(first).is_some();
-        let close = if markup {
+        let (close, top_level_comma) = if markup {
             // Past the whitespace after the chunk, which is code
             let end = self.chunk(id, first, Chunk::Markup)?;
-            self.skip_ws(end)
+            (self.skip_ws(end), false)
         } else {
             self.js(id, open)?
         };
@@ -98,7 +98,7 @@ impl Builder<'_> {
         } else if !backtick && first == close {
             AstroExpressionKind::Empty
         } else {
-            AstroExpressionKind::Code
+            AstroExpressionKind::Code { top_level_comma }
         };
         let node = &mut self.nodes[id.index()];
         node.kind = NodeKind::AstroExpression(AstroExpression { code, kind });
@@ -106,9 +106,9 @@ impl Builder<'_> {
         Ok((id, close, spread))
     }
 
-    /// Lexes JS from `open`, a `{` or a template literal's backtick, up to its closing delimiter, and returns where that is;
-    /// each chunk becomes a child of `expression`.
-    fn js(&mut self, expression: NodeId, open: usize) -> PResult<usize> {
+    /// Lexes JS from `open`, a `{` or a template literal's backtick, up to its closing delimiter, and returns where that is
+    /// and whether a `,` is in no bracket there ([`AstroExpressionKind::Code`]); each chunk becomes a child of `expression`.
+    fn js(&mut self, expression: NodeId, open: usize) -> PResult<(usize, bool)> {
         let template = self.bytes[open] == b'`';
         let unterminated = || error(DiagnosticKind::UnterminatedExpression, span(open, open + 1));
         let bytes = self.bytes;
@@ -116,6 +116,9 @@ impl Builder<'_> {
         let mut templates: Vec<u32> = if template { vec![0] } else { vec![] };
         // Braces open outside template literals
         let mut braces = 0u32;
+        // Parens and brackets open outside template literals and braces
+        let mut nested = 0u32;
+        let mut top_level_comma = false;
         let mut operand = true;
         // The last token was a `.`: a keyword after it is a property name
         let mut dot = false;
@@ -133,7 +136,7 @@ impl Builder<'_> {
                     b'`' => {
                         templates.pop();
                         if template && templates.is_empty() {
-                            return Ok(i);
+                            return Ok((i, false));
                         }
                         operand = false;
                         i += 1;
@@ -160,7 +163,7 @@ impl Builder<'_> {
                 b'}' => {
                     match templates.last_mut() {
                         Some(depth) => *depth -= 1,
-                        None if braces == 0 => return Ok(i),
+                        None if braces == 0 => return Ok((i, top_level_comma)),
                         None => braces -= 1,
                     }
                     operand = false;
@@ -208,8 +211,23 @@ impl Builder<'_> {
                     i = self.chunk(expression, i, Chunk::Js)?;
                     operand = false;
                 }
+                b'(' | b'[' => {
+                    if templates.is_empty() && braces == 0 {
+                        nested += 1;
+                    }
+                    operand = true;
+                    i += 1;
+                }
                 b')' | b']' => {
+                    if templates.is_empty() && braces == 0 {
+                        nested = nested.saturating_sub(1);
+                    }
                     operand = false;
+                    i += 1;
+                }
+                b',' => {
+                    top_level_comma |= templates.is_empty() && braces == 0 && nested == 0;
+                    operand = true;
                     i += 1;
                 }
                 // TypeScript's non-null assertion (`a!`)

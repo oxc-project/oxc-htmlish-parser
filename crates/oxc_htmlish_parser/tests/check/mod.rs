@@ -159,7 +159,7 @@ pub fn check(root: &Root<'_>, id: NodeId) -> Result<(), String> {
             let chunks = root.children(id).count();
             if !(parent.span.start <= e.code.start && e.code.end <= parent.span.end)
                 || match e.kind {
-                    AstroExpressionKind::Code => false,
+                    AstroExpressionKind::Code { .. } => false,
                     AstroExpressionKind::Markup => chunks != 1,
                     AstroExpressionKind::Empty => chunks != 0,
                 }
