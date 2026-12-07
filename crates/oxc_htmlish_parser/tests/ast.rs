@@ -106,6 +106,7 @@ impl Printer<'_, '_> {
                 match el.astro {
                     AstroElement::Html => {}
                     AstroElement::Component => head.push_str(" component"),
+                    AstroElement::CustomElement => head.push_str(" custom_element"),
                     AstroElement::Slot => head.push_str(" slot"),
                 }
                 if el.self_closing {
@@ -183,7 +184,14 @@ impl Printer<'_, '_> {
             NodeKind::AstroFrontmatter(n) => format!("AstroFrontmatter code={}", q(n.code)),
             NodeKind::AstroExpression(e) => {
                 let markup = if e.markup { " markup" } else { "" };
-                format!("AstroExpression {} code={}{markup}", q(node.span), q(e.code))
+                let spread = if e.spread { " spread" } else { "" };
+                let empty = if e.empty { " empty" } else { "" };
+                let line_comment = if e.line_comment { " line_comment" } else { "" };
+                format!(
+                    "AstroExpression {} code={}{markup}{spread}{empty}{line_comment}",
+                    q(node.span),
+                    q(e.code)
+                )
             }
             NodeKind::AstroChunk => format!("AstroChunk {}", q(node.span)),
             NodeKind::AngularBlock(b) => {

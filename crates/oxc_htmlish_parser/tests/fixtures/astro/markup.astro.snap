@@ -32,7 +32,7 @@ Root sfc=false
   Text [197..198] "\n" (nl|nl)
   Element [199..210] "Card.Header" Html component self_closing no_end_tag span_end=223
     @[211..216] "class" =" [218..219] "a"
-  Element [224..229] "my-el" Html component end_tag=[231..239] "</my-el>"
+  Element [224..229] "my-el" Html custom_element end_tag=[231..239] "</my-el>"
     Text [230..231] "x" (-|-) content=[230..231] "x"
   Text [239..240] "\n" (nl|nl)
   Element [241..244] "div" Html end_tag=[245..252] "</ div>"
@@ -93,7 +93,7 @@ Root sfc=false
     Text [579..580] "t" (-|-) content=[579..580] "t"
   Text [584..585] "\n" (nl|nl)
   Element [586..592] "scr!pt" Html self_closing no_end_tag span_end=594
-  Element [595..602] "script-" Html component end_tag=[604..614] "</script->"
+  Element [595..602] "script-" Html custom_element end_tag=[604..614] "</script->"
     Text [603..604] "a" (-|-) content=[603..604] "a"
   Text [614..615] "\n" (nl|nl)
   Element [616..622] "script" Html self_closing no_end_tag span_end=624

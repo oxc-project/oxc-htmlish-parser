@@ -139,7 +139,9 @@ fn node(source: &str, root: &Root<'_>, id: NodeId) -> Value {
 
 fn astro_expression(source: &str, root: &Root<'_>, id: NodeId) -> Value {
     let NodeKind::AstroExpression(e) = root[id].kind else { unreachable!() };
-    let (mut code, mut at) = (String::new(), e.code.start);
+    // A spread's code is its argument: the compiler's is all between the braces
+    let start = if e.spread { root[id].span.start + 1 } else { e.code.start };
+    let (mut code, mut at) = (String::new(), start);
     let mut chunks = vec![];
     for (chunk, node) in root.children(id) {
         code.push_str(&source[at as usize..node.span.start as usize]);

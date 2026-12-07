@@ -167,10 +167,21 @@ pub enum AstroElement {
     #[default]
     Html,
     /// Rendered by its component (`$$renderComponent`), its children passed as slots:
-    /// a name starting in an ASCII uppercase letter or holding `.` or `:` (`Card.Header`), or a custom element's, holding `-`.
+    /// a name starting in an ASCII uppercase letter or holding `.` or `:` (`Card.Header`).
     Component,
+    /// A custom element's, any other name holding `-` (`my-element`): rendered as a component is, its children passed as slots,
+    /// but written into the page as its tags.
+    CustomElement,
     /// A `<slot>` without `is:inline` (`$$renderSlot`): the children its component is passed, or its own as the fallback.
     Slot,
+}
+
+impl AstroElement {
+    /// Astro's compiler renders an element of this name (its [`Element::key`]) as a component, its children passed as slots:
+    /// a [`Self::Component`]'s or a [`Self::CustomElement`]'s.
+    pub fn is_component_name(key: &str) -> bool {
+        key.starts_with(|c: char| c.is_ascii_uppercase()) || key.contains(['.', ':', '-'])
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -663,12 +674,18 @@ pub struct AstroFrontmatter {
 
 #[derive(Clone, Copy, Debug)]
 pub struct AstroExpression {
-    /// The JS between the braces, a template literal value's with its backticks;
+    /// The JS between the braces, a template literal value's with its backticks, a spread's after its `...`;
     /// the node's chunks are holes in it.
     pub code: Span,
     /// Markup up to the `}`, as Astro's compiler reads a `{` whitespace, JS comments and `<` follow where children go:
     /// `{<a/> && b}` is an `a` and the text ` && b`, one chunk; what is before it, and the whitespace after it, in `code`.
     pub markup: bool,
+    /// A spread attribute's (`{...a}`, `{ ...a }`), which only whitespace precedes the `...` of; `{a}` is a shorthand's.
+    pub spread: bool,
+    /// No code, only whitespace and comments (`{}`, `{/* c */}`), which renders nothing.
+    pub empty: bool,
+    /// An [`Self::empty`] one holding a `//` comment, which runs to the line break (`{ // c⏎}`).
+    pub line_comment: bool,
 }
 
 #[derive(Clone, Copy, Debug)]

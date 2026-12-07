@@ -179,6 +179,14 @@ impl<'a> Builder<'a> {
                 // A spread or shorthand attribute (`{...a}`, `{a}`)
                 Some(b'{') if self.rules.astro => {
                     let (id, close) = self.expression(at, true)?;
+                    let argument = self.skip_ws(at + 1) + 3;
+                    if self.bytes.get(argument - 3..argument) == Some(b"...")
+                        && let NodeKind::AstroExpression(expression) =
+                            &mut self.nodes[id.index()].kind
+                    {
+                        expression.spread = true;
+                        expression.code = span(argument, expression.code.end as usize);
+                    }
                     attributes.push(Attribute {
                         name: span(at, close + 1),
                         value: None,
@@ -295,9 +303,12 @@ impl<'a> Builder<'a> {
 
         let astro = if !self.rules.astro {
             AstroElement::Html
-        } else if key.starts_with(|c: char| c.is_ascii_uppercase()) || key.contains(['.', ':', '-'])
-        {
-            AstroElement::Component
+        } else if AstroElement::is_component_name(key) {
+            if key.starts_with(|c: char| c.is_ascii_uppercase()) || key.contains(['.', ':']) {
+                AstroElement::Component
+            } else {
+                AstroElement::CustomElement
+            }
         } else if key == "slot"
             && !attributes.iter().any(|a| a.name.slice(self.source) == "is:inline")
         {

@@ -43,8 +43,13 @@ impl Builder<'_> {
     /// its node and where its closing delimiter is.
     /// An attribute's is none of the element's children (its parent is set once the element's node is).
     pub(super) fn expression(&mut self, open: usize, attribute: bool) -> PResult<(NodeId, usize)> {
-        let kind =
-            NodeKind::AstroExpression(AstroExpression { code: span(open, open), markup: false });
+        let kind = NodeKind::AstroExpression(AstroExpression {
+            code: span(open, open),
+            markup: false,
+            spread: false,
+            empty: false,
+            line_comment: false,
+        });
         let id = if attribute {
             self.nodes.push(Node {
                 kind,
@@ -69,8 +74,16 @@ impl Builder<'_> {
         };
         let code =
             if self.bytes[open] == b'`' { span(open, close + 1) } else { span(open + 1, close) };
+        let empty = self.bytes[open] == b'{' && first == close;
+        let line_comment = empty && self.line_comment_in_trivia(open + 1);
         let node = &mut self.nodes[id.index()];
-        node.kind = NodeKind::AstroExpression(AstroExpression { code, markup });
+        node.kind = NodeKind::AstroExpression(AstroExpression {
+            code,
+            markup,
+            spread: false,
+            empty,
+            line_comment,
+        });
         node.span = span(open, close + 1);
         Ok((id, close))
     }
@@ -274,6 +287,20 @@ impl Builder<'_> {
             match self.comment_end(at) {
                 Some(end) => at = end,
                 None => return at,
+            }
+        }
+    }
+
+    /// The whitespace and comments from `at` hold a `//` comment.
+    fn line_comment_in_trivia(&self, mut at: usize) -> bool {
+        loop {
+            at = self.skip_js_ws(at);
+            if self.bytes.get(at..at + 2) == Some(b"//") {
+                return true;
+            }
+            match self.comment_end(at) {
+                Some(end) => at = end,
+                None => return false,
             }
         }
     }
