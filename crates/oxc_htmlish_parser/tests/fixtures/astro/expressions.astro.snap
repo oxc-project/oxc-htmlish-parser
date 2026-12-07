@@ -44,7 +44,7 @@ Root sfc=false
     AstroChunk [238..242] "<i/>"
       Element [239..240] "i" Html self_closing no_end_tag span_end=242
   Text [243..244] "\n" (nl|nl)
-  AstroExpression [244..269] "{a ? <T,>(x: T) => x : b}" code=[245..268] "a ? <T,>(x: T) => x : b"
+  AstroExpression [244..269] "{a ? <T,>(x: T) => x : b}" code=[245..268] "a ? <T,>(x: T) => x : b" top_level_comma
   Text [269..270] "\n" (nl|nl)
   AstroExpression [270..279] "{a // }\n}" code=[271..278] "a // }\n"
   Text [279..280] "\n" (nl|nl)
@@ -116,3 +116,37 @@ Root sfc=false
     AstroExpression [587..590] "{ }" code=[588..589] " " empty
     AstroExpression [590..597] "{// d\n}" code=[591..596] "// d\n" empty
   Text [601..602] "\n" (nl|nl)
+  Element [603..604] "p" Html end_tag=[611..615] "</p>"
+    AstroExpression [605..611] "{a, b}" code=[606..610] "a, b" top_level_comma
+  Text [615..616] "\n" (nl|nl)
+  Element [617..618] "p" Html end_tag=[719..723] "</p>"
+    AstroExpression [619..627] "{(a, b)}" code=[620..626] "(a, b)"
+    Text [627..628] " " (sp|sp)
+    AstroExpression [628..636] "{[a, b]}" code=[629..635] "[a, b]"
+    Text [636..637] " " (sp|sp)
+    AstroExpression [637..646] "{f(a, b)}" code=[638..645] "f(a, b)"
+    Text [646..647] " " (sp|sp)
+    AstroExpression [647..657] "{{ a, b }}" code=[648..656] "{ a, b }"
+    Text [657..658] " " (sp|sp)
+    AstroExpression [658..669] "{`${a, b}`}" code=[659..668] "`${a, b}`"
+    Text [669..670] " " (sp|sp)
+    AstroExpression [670..684] "{a ? b : c, d}" code=[671..683] "a ? b : c, d" top_level_comma
+    Text [684..685] " " (sp|sp)
+    AstroExpression [685..697] "{f<A, B>(c)}" code=[686..696] "f<A, B>(c)" top_level_comma
+    Text [697..698] " " (sp|sp)
+    AstroExpression [698..707] "{a, <b/>}" code=[699..706] "a, <b/>" top_level_comma
+      AstroChunk [702..706] "<b/>"
+        Element [703..704] "b" Html self_closing no_end_tag span_end=706
+    Text [707..708] " " (sp|sp)
+    AstroExpression [708..719] "{/* , */ a}" code=[709..718] "/* , */ a"
+  Text [723..724] "\n" (nl|nl)
+  Element [725..726] "i" Html end_tag=[770..774] "</i>"
+    @[727..728] "x" ={ [730..734] "a, b" expression
+      AstroExpression [729..735] "{a, b}" code=[730..734] "a, b" top_level_comma
+    @[736..737] "y" ={ [739..746] "f(a, b)" expression
+      AstroExpression [738..747] "{f(a, b)}" code=[739..746] "f(a, b)"
+    @[748..757] "{...a, b}" spread
+      AstroExpression [748..757] "{...a, b}" code=[752..756] "a, b" top_level_comma
+    @[758..759] "z" =` [761..768] "${a, b}" expression
+      AstroExpression [760..769] "`${a, b}`" code=[760..769] "`${a, b}`"
+  Text [774..775] "\n" (nl|nl)

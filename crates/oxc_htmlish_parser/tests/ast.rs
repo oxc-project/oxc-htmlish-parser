@@ -183,7 +183,8 @@ impl Printer<'_, '_> {
             NodeKind::AstroFrontmatter(n) => format!("AstroFrontmatter code={}", q(n.code)),
             NodeKind::AstroExpression(e) => {
                 let kind = match e.kind {
-                    AstroExpressionKind::Code => "",
+                    AstroExpressionKind::Code { top_level_comma: false } => "",
+                    AstroExpressionKind::Code { top_level_comma: true } => " top_level_comma",
                     AstroExpressionKind::Markup => " markup",
                     AstroExpressionKind::Empty => " empty",
                 };
