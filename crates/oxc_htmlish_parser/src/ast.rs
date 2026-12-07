@@ -688,9 +688,8 @@ pub enum AstroExpressionKind {
     /// Markup up to the `}`, as Astro's compiler reads a `{` whitespace, JS comments and `<` follow where children go:
     /// `{<a/> && b}` is an `a` and the text ` && b`, one chunk; what is before it, and the whitespace after it, in `code`.
     Markup,
-    /// No code, only whitespace and comments (`{}`, `{/* c */}`), which renders nothing;
-    /// `line_comment`: a `//` one among them, which runs to the line break (`{ // c⏎}`).
-    Empty { line_comment: bool },
+    /// No code, only whitespace and comments (`{}`, `{/* c */}`), which renders nothing.
+    Empty,
 }
 
 #[derive(Clone, Copy, Debug)]

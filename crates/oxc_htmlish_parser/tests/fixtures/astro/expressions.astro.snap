@@ -114,5 +114,5 @@ Root sfc=false
   Element [576..577] "p" Html end_tag=[597..601] "</p>"
     AstroExpression [578..587] "{/* c */}" code=[579..586] "/* c */" empty
     AstroExpression [587..590] "{ }" code=[588..589] " " empty
-    AstroExpression [590..597] "{// d\n}" code=[591..596] "// d\n" empty line_comment
+    AstroExpression [590..597] "{// d\n}" code=[591..596] "// d\n" empty
   Text [601..602] "\n" (nl|nl)

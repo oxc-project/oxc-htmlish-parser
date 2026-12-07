@@ -161,7 +161,7 @@ pub fn check(root: &Root<'_>, id: NodeId) -> Result<(), String> {
                 || match e.kind {
                     AstroExpressionKind::Code => false,
                     AstroExpressionKind::Markup => chunks != 1,
-                    AstroExpressionKind::Empty { .. } => chunks != 0,
+                    AstroExpressionKind::Empty => chunks != 0,
                 }
                 || root.children(id).any(|(_, n)| !matches!(n.kind, NodeKind::AstroChunk))
             {

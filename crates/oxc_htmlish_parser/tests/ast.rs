@@ -185,8 +185,7 @@ impl Printer<'_, '_> {
                 let kind = match e.kind {
                     AstroExpressionKind::Code => "",
                     AstroExpressionKind::Markup => " markup",
-                    AstroExpressionKind::Empty { line_comment: false } => " empty",
-                    AstroExpressionKind::Empty { line_comment: true } => " empty line_comment",
+                    AstroExpressionKind::Empty => " empty",
                 };
                 format!("AstroExpression {} code={}{kind}", q(node.span), q(e.code))
             }

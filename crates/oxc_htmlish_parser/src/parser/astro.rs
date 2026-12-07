@@ -73,7 +73,7 @@ impl Builder<'_> {
         } else {
             self.push(kind, span(open, open))
         };
-        let (first, line_comment) = self.js_trivia(open + 1);
+        let first = self.skip_js_trivia(open + 1);
         let markup = !attribute && self.chunk_name(first).is_some();
         let close = if markup {
             // Past the whitespace after the chunk, which is code
@@ -96,7 +96,7 @@ impl Builder<'_> {
         let kind = if markup {
             AstroExpressionKind::Markup
         } else if !backtick && first == close {
-            AstroExpressionKind::Empty { line_comment }
+            AstroExpressionKind::Empty
         } else {
             AstroExpressionKind::Code
         };
@@ -299,21 +299,12 @@ impl Builder<'_> {
     }
 
     /// Past the whitespace and JS comments at `at`.
-    pub(super) fn skip_js_trivia(&self, at: usize) -> usize {
-        self.js_trivia(at).0
-    }
-
-    /// Past the whitespace and JS comments at `at`, and whether a `//` one is among them.
-    fn js_trivia(&self, mut at: usize) -> (usize, bool) {
-        let mut line_comment = false;
+    pub(super) fn skip_js_trivia(&self, mut at: usize) -> usize {
         loop {
             at = self.skip_js_ws(at);
             match self.comment_end(at) {
-                Some(end) => {
-                    line_comment |= self.bytes[at + 1] == b'/';
-                    at = end;
-                }
-                None => return (at, line_comment),
+                Some(end) => at = end,
+                None => return at,
             }
         }
     }
