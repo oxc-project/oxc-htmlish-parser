@@ -110,3 +110,21 @@ Root sfc=false
     Text [1048..1049] " " (sp|sp)
     Interpolation expression=[1051..1060] " f(a | ) "
   Text [1066..1067] "\n" (nl|nl)
+  Element [1068..1069] "p" Html end_tag=[1247..1251] "</p>"
+    @[1070..1073] "(a)" =" [1075..1119] "--count; total = count--; log(i++); x = - -y" Event target="a" statements=["--count", "total = count--", "log(i++)", "x = - -y"]
+    @[1121..1124] "[b]" =" [1126..1129] "a++" Property target="b" code="a++"
+    @[1131..1136] "*ngIf" =" [1138..1146] "a-- as c" Template target="ngIf" [None: Some("a--") code="a--" as Some("c")]
+    Interpolation expression=[1150..1155] " --a " code="--a"
+    Text [1157..1158] " " (sp|sp)
+    Interpolation expression=[1160..1166] " a--b " code="a--b"
+    Text [1168..1169] " " (sp|sp)
+    Interpolation expression=[1171..1181] " `${a++}` " code="`${a++}`"
+    Text [1183..1184] " " (sp|sp)
+    Interpolation expression=[1186..1194] " a + +b " code="a + +b"
+    Text [1196..1197] " " (sp|sp)
+    Interpolation expression=[1199..1205] " - -a " code="- -a"
+    Text [1207..1208] " " (sp|sp)
+    Interpolation expression=[1210..1223] " f(x => a++) " code="f(x => a++)"
+    Text [1225..1226] " " (sp|sp)
+    Interpolation expression=[1228..1245] " f(() => --a, b) " code="f(() => --a, b)"
+  Text [1251..1252] "\n" (nl|nl)

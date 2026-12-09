@@ -171,9 +171,9 @@ fn expression_end(tokens: &[Token<'_>], first: usize) -> Option<usize> {
             continue;
         }
         match t.kind {
-            // A tagged template, and `x!`
+            // A tagged template, `x!` and a postfix update (`x++`)
             Kind::Literal if t.text.starts_with('`') => {}
-            Kind::Operator if t.text == "!" => {}
+            Kind::Operator if matches!(t.text, "!" | "++" | "--") => {}
             Kind::Operator => {
                 conditionals += usize::from(t.text == "?");
                 pipe |= t.text == "|";

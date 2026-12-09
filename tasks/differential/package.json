@@ -6,7 +6,7 @@
     "node": ">=22.18"
   },
   "dependencies": {
-    "@angular/compiler": "22.2.5",
+    "@angular/compiler": "22.3.2",
     "@astrojs/compiler-rs": "0.5.3",
     "@vue/compiler-dom": "3.5.44",
     "angular-html-parser": "10.13.0",

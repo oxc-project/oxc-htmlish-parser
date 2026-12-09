@@ -417,6 +417,20 @@ ours takes its rule for custom elements to native ones, as Vue and Prettier (`ca
 `decided by: 4 (the norm's rule for a nearby valid shape)`
 `fixture: angular/compiler-readings.html`
 
+### Attribute names starting with a colon
+
+Ours: an attribute name may start with `:`, as the HTML tokenizer reads one and Angular's compiler did before 22.3.
+Since 22.3 (angular/angular@225d60031485306c20dc88a6a6783ed75b70b0a2) it reports one: `Attribute names cannot start with a colon`.
+Printed as written, the output reads to every Angular version as the input did: 22.2, which Angular still supports, reads it, and 22.3 reports it again.
+
+```html
+<div :foo="1"></div>
+<!-- Angular 22.3: an error; ours: an attribute named ":foo" -->
+```
+
+`decided by: 4 (the HTML tokenizer's for tokens)`
+`fixture: angular/attribute-names.html`
+
 ## Vue
 
 ### HTML pages
