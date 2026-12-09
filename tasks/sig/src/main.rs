@@ -132,15 +132,15 @@ fn node(source: &str, root: &Root<'_>, id: NodeId) -> Value {
             json!(["case", n.value.slice(source), children(source, root, id)])
         }
         NodeKind::AstroFrontmatter(n) => json!(["fm", n.code.slice(source)]),
-        NodeKind::AstroExpression(_) => astro_expression(source, root, id, false),
+        NodeKind::AstroExpression(_) => astro_expression(source, root, id),
         NodeKind::AstroChunk => unreachable!("in an expression"),
     }
 }
 
-fn astro_expression(source: &str, root: &Root<'_>, id: NodeId, spread: bool) -> Value {
+fn astro_expression(source: &str, root: &Root<'_>, id: NodeId) -> Value {
     let NodeKind::AstroExpression(e) = root[id].kind else { unreachable!() };
     // A spread's code is its argument: the compiler's is all between the braces
-    let start = if spread { root[id].span.start + 1 } else { e.code.start };
+    let start = if e.spread { root[id].span.start + 1 } else { e.code.start };
     let (mut code, mut at) = (String::new(), start);
     let mut chunks = vec![];
     for (chunk, node) in root.children(id) {
@@ -279,10 +279,10 @@ fn element(source: &str, root: &Root<'_>, id: NodeId, el: &Element<'_>) -> Value
             let value = a.value.map(|v| v.span.slice(source));
             match &a.kind {
                 AttributeKind::AstroExpression(e) => {
-                    json!([a.value.map(|_| name), astro_expression(source, root, *e, false)])
+                    json!([a.value.map(|_| name), astro_expression(source, root, *e)])
                 }
                 AttributeKind::AstroSpread(e) => {
-                    json!([null, astro_expression(source, root, *e, true)])
+                    json!([null, astro_expression(source, root, *e)])
                 }
                 AttributeKind::Angular(AngularAttribute::Interpolation(expressions)) => {
                     let texts: Vec<&str> =

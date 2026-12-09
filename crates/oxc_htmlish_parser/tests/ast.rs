@@ -188,7 +188,8 @@ impl Printer<'_, '_> {
                     AstroExpressionKind::Markup => " markup",
                     AstroExpressionKind::Empty => " empty",
                 };
-                format!("AstroExpression {} code={}{kind}", q(node.span), q(e.code))
+                let spread = if e.spread { " spread" } else { "" };
+                format!("AstroExpression {} code={}{kind}{spread}", q(node.span), q(e.code))
             }
             NodeKind::AstroChunk => format!("AstroChunk {}", q(node.span)),
             NodeKind::AngularBlock(b) => {

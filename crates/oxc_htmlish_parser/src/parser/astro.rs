@@ -51,7 +51,7 @@ impl Builder<'_> {
     }
 
     /// The expression at `open`, a `{` or, in an attribute's value, a template literal's backtick:
-    /// its node, where its closing delimiter is, and whether it is a spread's (a [`Place::Nameless`] one's `...`).
+    /// its node, where its closing delimiter is, and whether it is a spread's (`...` after the `{` and any comments, not in a value).
     /// An attribute's is none of the element's children (its parent is set once the element's node is).
     pub(super) fn expression(
         &mut self,
@@ -83,13 +83,12 @@ impl Builder<'_> {
             self.js(id, open)?
         };
         let backtick = self.bytes[open] == b'`';
-        // Only whitespace before the `...`: a comment there is code, which the argument would lose
-        let argument = self.skip_js_ws(open + 1);
-        let spread = place == Place::Nameless && self.bytes[argument..].starts_with(b"...");
+        // Comments before the `...` too, as Astro's compiler reads them (`{/* c */ ...a}`): they stay between the `{` and the code
+        let spread = place != Place::Value && !markup && self.bytes[first..].starts_with(b"...");
         let code = if backtick {
             span(open, close + 1)
         } else if spread {
-            span(argument + 3, close)
+            span(first + 3, close)
         } else {
             span(open + 1, close)
         };
@@ -101,7 +100,7 @@ impl Builder<'_> {
             AstroExpressionKind::Code { top_level_comma }
         };
         let node = &mut self.nodes[id.index()];
-        node.kind = NodeKind::AstroExpression(AstroExpression { code, kind });
+        node.kind = NodeKind::AstroExpression(AstroExpression { code, kind, spread });
         node.span = span(open, close + 1);
         Ok((id, close, spread))
     }
