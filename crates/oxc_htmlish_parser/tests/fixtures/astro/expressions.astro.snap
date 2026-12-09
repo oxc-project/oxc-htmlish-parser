@@ -104,7 +104,7 @@ Root sfc=false
     AstroChunk [550..556] "<a/>\u{a0}"
       Element [551..552] "a" Html self_closing no_end_tag span_end=554
       Text [554..556] "\u{a0}" (-|-) content=[554..556] "\u{a0}"
-  AstroExpression [557..563] "{...b}" code=[558..562] "...b"
+  AstroExpression [557..563] "{...b}" code=[561..562] "b" spread
   Text [563..564] "\n" (nl|nl)
   AstroExpression [564..574] "{<a/>{b}\n}" code=[565..573] "<a/>{b}\n" markup
     AstroChunk [565..572] "<a/>{b}"
@@ -146,7 +146,7 @@ Root sfc=false
     @[736..737] "y" ={ [739..746] "f(a, b)" expression
       AstroExpression [738..747] "{f(a, b)}" code=[739..746] "f(a, b)"
     @[748..757] "{...a, b}" spread
-      AstroExpression [748..757] "{...a, b}" code=[752..756] "a, b" top_level_comma
+      AstroExpression [748..757] "{...a, b}" code=[752..756] "a, b" top_level_comma spread
     @[758..759] "z" =` [761..768] "${a, b}" expression
       AstroExpression [760..769] "`${a, b}`" code=[760..769] "`${a, b}`"
   Text [774..775] "\n" (nl|nl)

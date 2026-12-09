@@ -675,8 +675,12 @@ pub struct AstroFrontmatter {
 pub struct AstroExpression {
     /// The JS between the braces, a template literal value's with its backticks, a spread's after its `...`;
     /// the node's chunks are holes in it.
+    /// A spread's comments before the `...` are between the `{` and it (`{/* c */ ...a}`).
     pub code: Span,
     pub kind: AstroExpressionKind,
+    /// A spread's (`{...a}`), its code the argument: an attribute's ([`AttributeKind::AstroSpread`]),
+    /// or a child's (`{...items}`), which Astro's compiler renders as the argument's value.
+    pub spread: bool,
 }
 
 /// What an Astro expression holds.
