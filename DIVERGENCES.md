@@ -473,11 +473,13 @@ An entry says which it is; one the open withastro/oxc#13 would change says so to
 Ours: what `<!` opens without a comment, a CDATA section included, is a bogus comment up to its `>`, as in the HTML tokenizer (`<!x>`, `<![CDATA[a]]>`);
 `<?` opens nothing, as Astro reads it (`<?xml ?>` is text).
 Astro's compiler reads the same span as a doctype, and reports it inside an element (`<p><!x></p>`), where ours reads it as at the root;
-in an expression's markup it skips it. A by-product: three paths read `<!`, each its own way.
+in an expression's markup it skips it, and one opening an expression's code it reads as code, the rest up to the `}` as the markup's text (`{<!x}`), where ours reads it all as code.
+A by-product: four paths read `<!`, each its own way.
 Printed as written, the output reads to Astro as the input did.
 `dialects.ts` reads them as doctypes in our signature.
 `decided by: representation`
 `fixture: astro/markup.astro`
+`runner: <! opening an expression`
 
 ### Text after a self-closed script
 

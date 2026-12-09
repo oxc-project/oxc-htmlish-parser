@@ -111,3 +111,5 @@ Root sfc=false
   Element [680..681] "p" Html end_tag=[683..692] "<// c\n/p>"
     Text [682..683] "x" (-|-) content=[682..683] "x"
   Text [692..693] "\n" (nl|nl)
+  AstroExpression [693..698] "{<!x}" code=[694..697] "<!x"
+  Text [698..699] "\n" (nl|nl)

@@ -1053,11 +1053,13 @@ export const DIALECTS: Record<string, DialectSpec> = {
     quirks: {
       // Astro drops a void element's end tag; we keep it in the text.
       "</br>": VOID_END_TAG,
+      // It reads a `<!` opening an expression's code as code and the rest as its markup's text (DIVERGENCES.md#bogus-comments-and-cdata-in-astro); we read it all as code.
+      "<! opening an expression": /\{\s*<!(?!--)/,
       // It ends an attribute name at a `<`.
       "punctuation in a name": new RegExp(`${IN_START_TAG}\\s[^\\s/>="'<]+<`),
       // We report a quote in an attribute name (DIVERGENCES.md#quotes-in-attribute-names); it reads one as part of it.
-      // A name after whitespace, an expression value or a comment, right after a quoted value or the tag's name (`<p'/>`); `=` a name of its own before it (`<a ='b'>`)
-      "quote in an attribute name": new RegExp(`${ASTRO_START_TAG}(?:[\\s}/]=?[^\\s/>="'<]*|(?<=["'>\\w$.-]))["']`),
+      // A name after whitespace, an expression value or a comment, right after a quoted value or the tag's name (`<p'/>`, `<scr!'pt/>`); `=` a name of its own before it (`<a ='b'>`)
+      "quote in an attribute name": new RegExp(`${ASTRO_START_TAG}(?:[\\s}/]=?|(?<=["'>\\w$.-]))[^\\s/>="'<]*["']`),
       // It drops the text after a `<script/>` up to the next tag.
       "text after <script/>": new RegExp(`<script\\b${TAG_BODY}\\/>[^<]`),
       // We report a `<` or `/` in a raw text element's end tag; it ends the tag there inside an element, at its `>` outside one.
