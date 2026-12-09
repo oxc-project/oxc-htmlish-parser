@@ -20,12 +20,11 @@ The keeps that were weighed close the file.
 
 Ours: `<` and `=` are part of tag names, attribute names and Vue directive arguments, as in the HTML tokenizer (quotes too, in tag names):
 `<p=e>` is an element named `p=e`, `<a<C />` one named `a<C`, and `<div <span>` a `div` with an attribute named `<span`;
-but in Astro, where a `<` after a tag name starts its type arguments (`<C<T>>`, `<C <T>>`), as its compiler reads it.
+but in Astro, whose compiler ends a tag name at a character no JSX name holds, as ours does (`<Ns:Comp/>` is `Ns` with an attribute `:Comp`; `<C<T>>` and `<C <T>>` start type arguments).
 `angular-html-parser` reports these (or splits off an attribute without a name), and Vue a `<` in a plain attribute name.
 Angular's compiler ends a tag name at `= < ' "` too, reading the rest as attributes or text (`<div=a=b>` is a `div`), or reports it;
 printed as written, the name reads to Angular as it did.
-Astro's compiler ends a tag name at a character no JSX name holds, reading the rest as attributes (`<scr!pt/>` is `scr` with an attribute `!pt`),
-an attribute name at a `<` (`<a b<=c>` is `b`, then `<` valued `c`), by-products of JS tokens,
+Astro's compiler ends an attribute name at a `<` (`<a b<=c>` is `b`, then `<` valued `c`), a by-product of JS tokens,
 and a member name across whitespace, as JSX does (`<Card . Icon/>` is `Card.Icon`, ours `Card` with attributes `.` and `Icon`);
 printed as written, the name reads to Astro as it did.
 No valid template uses them, and reading them as browsers do keeps every dialect on one rule.
@@ -616,6 +615,7 @@ The HTML tokenizer reads `<a b"c>` as an attribute named `b"c`, with a parse err
 Such a name is almost always a template's expression nesting the quotes of a value (`content="{{ f("-") }}"`, in Nunjucks or Askama files):
 read as browsers do, the printer would re-space what follows the cut value, changing the expression.
 Angular's bracketed names may hold quotes (DIVERGENCES.md#bracketed-attribute-names).
+Astro's compiler reads a quote as part of an attribute's name, one right after a tag's name too (`<p'/>` is `p` with an attribute `'`).
 `decided by: 4 (the shared reading would let a printer alter a template's expression)`
 `fixture: vue/compiler-readings.vue`
 
