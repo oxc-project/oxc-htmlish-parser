@@ -87,6 +87,8 @@ const ASTRO_TOKENS = [
   "<a\u00a0b>", "<a b\u00a0c>", "<a b={c}\u3000d>", "{a &&\u00a0<p/>}", "{\u00a0<p/>\u00a0}", "<input{a}>", "<C{...a}/>", "<C /* c */ <T>/>",
   "{a // c\r}", "{a // c\u2028}", "{'a\\\r\nb'}", "{[...await /}/.exec(s)]}", "{1. / 2}", "{a && <C extends />}", "{<a/>{b}\n}",
   "{...a}", "<a b={<p {} />}>",
+  // Names end at a character no JSX name holds: the rest is an attribute (`<Ns:Comp/>`), an end tag of one an error
+  "<Ns:Comp a/>", "<a:b>", "</a:b>", "<a@b/>", "<scr!pt/>", "<a$b_c.d-e/>",
 ];
 
 const ANGULAR_TOKENS = [
@@ -843,7 +845,7 @@ const IN_START_TAG = `<[a-zA-Z]${TAG_BODY}`;
 // JS comments, which an Astro expression without JS holds alone (`{/* c */}`)
 const JS_COMMENTS = /\/\*[^]*?\*\/|\/\/[^\n]*/g;
 /** ... in Astro, past its type arguments (`<C<T>`, unnested). */
-const ASTRO_START_TAG = `<[a-zA-Z][\\w$.:-]*(?:\\s*<(?:[^<>"']|"[^"]*"|'[^']*')*>)?${TAG_BODY}`;
+const ASTRO_START_TAG = `<[a-zA-Z](?:[\\w$.-]|[^\\x00-\\x7f])*(?:\\s*<(?:[^<>"']|"[^"]*"|'[^']*')*>)?${TAG_BODY}`;
 
 interface DialectSpec {
   tokens: readonly string[];
@@ -1051,13 +1053,13 @@ export const DIALECTS: Record<string, DialectSpec> = {
     quirks: {
       // Astro drops a void element's end tag; we keep it in the text.
       "</br>": VOID_END_TAG,
-      // It ends a tag name at a character no JSX name holds, reading the rest as an attribute; printed as written, it reads so again.
-      // A tag, up to its `>`: not JS's `<` (`1<<n}`, `i<n;`).
-      // ... and an attribute name at a `<`.
-      "punctuation in a name": new RegExp(`<\\s*[a-zA-Z][\\w$.:-]*[^\\w$.:\\-\\s/><][^<>]*>|${IN_START_TAG}\\s[^\\s/>="'<]+<`),
+      // It reads a `<!` opening an expression's code as code and the rest as its markup's text (DIVERGENCES.md#bogus-comments-and-cdata-in-astro); we read it all as code.
+      "<! opening an expression": /\{\s*<!(?!--)/,
+      // It ends an attribute name at a `<`.
+      "punctuation in a name": new RegExp(`${IN_START_TAG}\\s[^\\s/>="'<]+<`),
       // We report a quote in an attribute name (DIVERGENCES.md#quotes-in-attribute-names); it reads one as part of it.
-      // A name after whitespace, an expression value or a comment, or right after a quoted value; `=` a name of its own before it (`<a ='b'>`)
-      "quote in an attribute name": new RegExp(`${ASTRO_START_TAG}(?:[\\s}/]=?[^\\s/>="'<]*|(?<=["'>]))["']`),
+      // A name after whitespace, an expression value or a comment, right after a quoted value or the tag's name (`<p'/>`, `<scr!'pt/>`); `=` a name of its own before it (`<a ='b'>`)
+      "quote in an attribute name": new RegExp(`${ASTRO_START_TAG}(?:[\\s}/]=?|(?<=["'>\\w$.-]))[^\\s/>="'<]*["']`),
       // It drops the text after a `<script/>` up to the next tag.
       "text after <script/>": new RegExp(`<script\\b${TAG_BODY}\\/>[^<]`),
       // We report a `<` or `/` in a raw text element's end tag; it ends the tag there inside an element, at its `>` outside one.

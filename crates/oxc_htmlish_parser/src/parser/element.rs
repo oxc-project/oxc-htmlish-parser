@@ -114,11 +114,18 @@ impl<'a> Builder<'a> {
     /// The start tag at `pos`, its name at `name_start`: right after the `<`, but in Astro's JSX (`< p>`).
     pub(super) fn start_tag(&mut self, name_start: usize) -> PResult<()> {
         let start = self.pos;
-        // Astro's compiler ends a name at JS whitespace and at `<`, where type arguments start (`<C<T>>`)
+        // Astro's compiler reads a name of a JSX identifier's characters and `.`, `-` (`a.b`, `a-b`, `a$b`, `aé`):
+        // it ends at JS whitespace and at any other ASCII character, where an attribute or type arguments start
+        // (`<Ns:Comp />` is `Ns` with an attribute `:Comp`, `<C<T>>`).
+        // It means not to read a namespaced name (`withastro/oxc`'s `parse_astro_jsx_element_name`);
+        // the rest read as an attribute, and an end tag `</Ns:Comp>` failing where `<Ns:Comp>` passes, are by-products of that:
+        // at a bump, follow it if it reports `<Ns:Comp>` instead (which the differential shows as lenient, not as a failure)
+        // or reads the name whole (which it shows as a mismatch).
         let name_end = if self.rules.astro {
             let mut end = name_start;
-            while self.byte(end).is_some_and(|b| !matches!(b, b'>' | b'/' | b'<' | b'{'))
-                && self.js_ws_len(end) == 0
+            while self.byte(end).is_some_and(|b| {
+                !b.is_ascii() || b.is_ascii_alphanumeric() || matches!(b, b'$' | b'_' | b'.' | b'-')
+            }) && self.js_ws_len(end) == 0
             {
                 end += 1;
             }

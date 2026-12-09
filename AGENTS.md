@@ -144,5 +144,8 @@ CI (`.github/workflows`) runs check, test, clippy and doc, and `differential.yml
 - Before committing a change to how a shape is read, run `compare` (`--list <file>` for large corpora) on local repos:
   a file that parsed and now fails is a regression to explain, and a template language in `.html` (Nunjucks, Askama, ...)
   shows what a reading does to source a printer must not alter.
+- Before pushing a change to a reading or to `dialects.ts`, run the fuzz as CI does: every dialect, `just differential <dialect> 5000 <seed>` for seeds 0 to 2.
+  A new token changes every seed's inputs, which may reach a shape no earlier run did (one `main` already mismatches included).
 - A new dialect (or oracle) also runs `differential-files` on a corpus of real files (`xargs -n` for thousands):
   the token soups never form some shapes real files hold, and an oracle's bugs show up there first.
+  The recipes split paths at spaces: pass a list holding them to `run.ts` as is (`find … -print0 | xargs -0 node tasks/differential/run.ts <dialect> --files`).
