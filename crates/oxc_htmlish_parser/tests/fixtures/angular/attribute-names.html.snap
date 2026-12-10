@@ -42,3 +42,8 @@ Root sfc=false
     @[342..349] "bindon-"
     Text [350..351] "q" (-|-) content=[350..351] "q"
   Text [355..356] "\n" (nl|nl)
+  Element [357..358] "p" Html end_tag=[374..378] "</p>"
+    @[359..363] ":foo" =" [365..366] "x"
+    @[368..372] ":bar"
+    Text [373..374] "r" (-|-) content=[373..374] "r"
+  Text [378..379] "\n" (nl|nl)

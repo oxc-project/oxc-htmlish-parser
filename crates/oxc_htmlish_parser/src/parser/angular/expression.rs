@@ -40,9 +40,9 @@ impl Token<'_> {
         self.kind == Kind::Character(c)
     }
 
-    /// A prefix operator, where an operand is expected (`!a`, `-a`, `typeof a`).
+    /// A prefix operator, where an operand is expected (`!a`, `-a`, `++a`, `typeof a`).
     pub(super) fn is_prefix(&self) -> bool {
-        matches!(self.kind, Kind::Operator if matches!(self.text, "!" | "-" | "+"))
+        matches!(self.kind, Kind::Operator if matches!(self.text, "!" | "-" | "+" | "++" | "--"))
             || self.is(Kind::Keyword, "typeof")
             || self.is(Kind::Keyword, "void")
     }
@@ -648,10 +648,12 @@ fn starts_regex(tokens: &[Token<'_>]) -> bool {
 }
 
 /// The operators Angular's lexer reads, longest first: any other character it reports.
-const OPERATORS: [&str; 36] = [
+/// An update (`++`, `--`) is an action's only, and an arrow's body's; elsewhere Angular reports it,
+/// which ours leaves to the caller: printed as TS, it reads to Angular as it did.
+const OPERATORS: [&str; 38] = [
     "===", "!==", "**=", "??=", "&&=", "||=", "==", "!=", "<=", ">=", "=>", "&&", "||", "??", "?.",
-    "**", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "+", "-", "*", "/", "%", "<", ">", "=", "!",
-    "?", "&", "|", "^",
+    "**", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "+", "-", "*", "/", "%", "<", ">",
+    "=", "!", "?", "&", "|", "^",
 ];
 
 /// The character at `at` of an expression's text and its length, as Angular reads it:

@@ -116,6 +116,9 @@ const ANGULAR_TOKENS = [
   "<p [a]=\"b | p: 1\">", "<p [a]=\"{b: c} | p\">", "<p [a]=\"a : b\">", "<p [a]=\"f(a | p)\">", "{{ [...a | p, ...(b | q)] }}", "{{ f(...(a | p), ...b | q) }}", "{{ {...a | p, k: b, ...(c | q)} }}",
   "{{ (a ? b : c) | p }}", "{{ ((a ? b : c)) | p: (x ? y : z) : w ? v : u }}", "{{ (a ? b : c).d | p }}", "{{ (a) ? (b) : c }}", "{{ (x => a ? b : c) | p }}", "{{ f | p: x => a ? b : c }}",
   "<p (a)=\"b(); c = d;\">", "<p (a)=\"b;; c ? d() : e // f\">", "<p (a)=\"b | c\">", "<p (a)=\"\">", "<p (a)=\"f(); // c\">", "{{ f(a,) }}", "<p (a)=\"f(a, b,)\">", "{{ [a,] }}", "{{ g({a: 1,}) }}", "<input [(a)]=\"b.c | d\">", "<input [(a)]=\"b // c\">", "<p bind-a=\"b | c: d\">", "<p on-a=\"b(); c\">", "<input bindon-a=\"b\">", "<p bind-=\"a\" on-=\"b\">", "<div ngNonBindable>", "<p ngNonBindable [a]=\"b\">@if (c) {<i [d]=\"e\">{{ f }}</i>} @let g = h; {{ i < j }}</p>",
+  // Updates (`++`, `--`): an action's only, an error elsewhere; `- -a` two minuses; a name starting with `:`
+  "<p (a)=\"--b; c = d++; f(e--)\">", "<p (a)=\"x = - -y\">", "<p [a]=\"b++\">", "{{ --a }}", "{{ a--b }}", "{{ - -a }}", "{{ `${a++}` }}", "<p *ngIf=\"a++ as b\">", "{{ f(x => a++) }}", "<p [a]=\"f(() => --b, c)\">", "@let a = b--;", "@if (a++) {",
+  "<p :a=\"b\">", "<div :a>",
 ];
 
 // ---
@@ -473,7 +476,7 @@ function pipesOf(code: string, n: any): [any, unknown[]] {
 }
 
 /** An expression (`{{ }}`'s, a property binding's) as Angular's compiler reads it, in `tasks/sig`'s shape (`expression`);
- * `null` for an empty one, `UNKNOWN` where it reports an error: ours finds some of them only (`None`, the formatter keeps it as written). */
+ * `null` for an empty one, `UNKNOWN` where it reports an error: ours only those a TS printer would make read otherwise (`None`, the formatter keeps it as written). */
 function expressionReading(code: string): unknown {
   const location = new ParseLocation(new ParseSourceFile(code, "t.html"), 0, 0, 0);
   const { ast, errors } = expressionParser.parseBinding(code, new ParseSourceSpan(location, location), 0);
