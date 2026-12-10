@@ -124,7 +124,7 @@ async function probe(dialect: string, source: string) {
   if (warnings.length > 0) show("warnings", `${warnings.join(" | ")} (no errors)`);
   if (dialect === "html") {
     show("browser", browserTree(source));
-    if (/<select\b/i.test(source)) show("note", "parse5 7.3.0 predates WHATWG's customizable <select>: for select, the spec is the norm");
+    if (/<select\b/i.test(source)) show("note", "parse5 8.1.1 lacks WHATWG's customizable <select>: for select, the spec is the norm");
   }
   if (dialect === "astro") return;
   try {

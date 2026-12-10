@@ -10,25 +10,26 @@ Parse behavior targets each dialect's oracle (not the spec), judged against its 
 
 | Dialect | Oracle (the tree compared) | Norm (what reads the template; "without an error" means it reports none) |
 | --- | --- | --- |
-| html | `angular-html-parser` 10.13.0, with Prettier's options | WHATWG: parse5 7.3.0 reports its tokenizer's errors and a few of its tree builder's; the others are judged from the spec |
+| html | `angular-html-parser` 10.13.0, with Prettier's options | WHATWG: parse5 8.1.1 reports its tokenizer's errors and a few of its tree builder's; the others are judged from the spec |
 | xhtml | html's | html's, but an XML parser closes every element at `/>` |
-| vue | `@vue/compiler-dom` 3.5.44 `parse`, in SFC mode | its `compile` of the root `<template>`'s content |
+| vue | `@vue/compiler-dom` 3.5.47 `parse`, in SFC mode | its `compile` of the root `<template>`'s content |
 | angular | `@angular/compiler` 22.3.2 `HtmlParser`, its `parseTemplate`'s readings of `@for`, `@if`, `@defer`'s triggers and microsyntax, and its expression parser's of `{{ }}`, `[x]`, `[(x)]`, `(x)`, `*x`, `{{ }}` in an attribute's value, block parameters and `@let` (pipes, comments, an action's statements) | its `parseTemplate` |
-| astro | `@astrojs/compiler-rs` 0.5.3 `parse` (its parser: `withastro/oxc` at `e5e100abf`, the rev 0.5.3 pins), what it drops read as its error | its `transform` |
+| astro | `@astrojs/compiler-rs` 0.6.0 `parse` (its parser: `withastro/oxc` at `fda989c19`, the rev 0.6.0 pins), what it drops read as its error | its `transform` |
 
 - xhtml has no `probe` or differential entry: it reads as html but at `/>`, where it follows the oracle.
 - A parse the oracle accepts may still fail to compile (a `<script>` in a Vue template): the norm's step is what "without an error" means.
   A warning (`[Vue warn]`) is no error.
-- parse5 7.3.0 predates WHATWG's customizable `<select>`, which keeps the markup in it: for `select`, the spec is the norm.
+- parse5 8.1.1 lacks WHATWG's customizable `<select>`, which keeps the markup in it: for `select`, the spec is the norm.
 - A dialect with a compiler takes it as the oracle: what the compiler reads is what the template does.
   Prettier reads Vue and Angular with `angular-html-parser` too; where that differs from their compilers, the compiler wins.
   For Vue the differences are wholesale (`angular-html-parser` matches end tags case-sensitively, keeps HTML's implicit closing, and reports `{{ a<b }}`),
   for Angular the fork's own.
 - HTML has no such compiler: browsers recover from any input, and an `.html` file is often a template whose source no browser reads.
   Prettier's parser is the oracle, and WHATWG the norm it is judged against.
-- Versions follow Prettier's pin (3.10.1): the `angular-html-parser` it bundles.
-  Angular's and Astro's oracles are their latest releases instead: what a template does is what the compiler its users build with reads.
-  Prettier's fork lags Angular's (10.13.0 is cut from 22.2), and Prettier has no Astro parser of its own (`prettier-plugin-astro` uses `@astrojs/compiler-rs` too).
+- A compiler's oracle (Vue's, Angular's, Astro's) is its latest stable release: what a template does is what the compiler its users build with reads.
+  HTML has none: its oracle follows Prettier's pin (3.10.1), the `angular-html-parser` it bundles,
+  and parse5, which reports the norm's errors, is its latest release, the nearest to the spec.
+  Prettier bundles no Vue or Astro parser (`prettier-plugin-astro` uses `@astrojs/compiler-rs` too), and its fork lags Angular's (10.13.0 is cut from 22.2).
 - Angular's older releases still supported (active or LTS) must read the output as they read the input:
   - Ours reports an expression's error (`None`, printed as written) only where the caller, printing it as TS, would make it read otherwise:
     Angular's own syntax (pipes, `;`, `{{ }}`) and what a TS printer drops (`f(a,)`).
@@ -82,8 +83,9 @@ one not parsed yet is in "The one rule" and the differential's `pending`.
 
 ### Bumping the oracles
 
-Prettier's pin moves the oracles: `angular-html-parser` follows its `package.json`, the rest the versions that ship with it.
-`@angular/compiler` moves with Angular's releases instead (every minor, and a patch on its parsing paths), `@astrojs/compiler-rs` with Astro's.
+Prettier's pin moves html's oracle: `angular-html-parser` follows its `package.json`.
+The rest move with their own stable releases: `@vue/compiler-dom`, `@angular/compiler` (every minor, and a patch on its parsing paths),
+`@astrojs/compiler-rs` (and the `withastro/oxc` rev it pins: an Astro entry citing an upstream fix is re-decided once the rev holds it), and parse5.
 For an Angular minor, list the commits on its parsing paths (`ml_parser`, `expression_parser`, `r3_*`, `template_parser`) that the last one's patches lack
 (`git log --cherry-pick --right-only v<old>...v<new>` in `angular/angular`): each shape it now reports or reads apart is read as above.
 
