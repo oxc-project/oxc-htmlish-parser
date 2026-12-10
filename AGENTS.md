@@ -12,7 +12,7 @@ Parse behavior targets each dialect's oracle (not the spec), judged against its 
 | --- | --- | --- |
 | html | `angular-html-parser` 10.13.0, with Prettier's options | WHATWG: parse5 7.3.0 reports its tokenizer's errors and a few of its tree builder's; the others are judged from the spec |
 | xhtml | html's | html's, but an XML parser closes every element at `/>` |
-| vue | `@vue/compiler-dom` 3.5.44 `parse`, in SFC mode | its `compile` of the root `<template>`'s content |
+| vue | `@vue/compiler-dom` 3.5.47 `parse`, in SFC mode | its `compile` of the root `<template>`'s content |
 | angular | `@angular/compiler` 22.3.2 `HtmlParser`, its `parseTemplate`'s readings of `@for`, `@if`, `@defer`'s triggers and microsyntax, and its expression parser's of `{{ }}`, `[x]`, `[(x)]`, `(x)`, `*x`, `{{ }}` in an attribute's value, block parameters and `@let` (pipes, comments, an action's statements) | its `parseTemplate` |
 | astro | `@astrojs/compiler-rs` 0.5.3 `parse` (its parser: `withastro/oxc` at `e5e100abf`, the rev 0.5.3 pins), what it drops read as its error | its `transform` |
 
