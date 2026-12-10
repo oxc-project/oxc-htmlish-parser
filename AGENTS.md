@@ -26,9 +26,10 @@ Parse behavior targets each dialect's oracle (not the spec), judged against its 
   for Angular the fork's own.
 - HTML has no such compiler: browsers recover from any input, and an `.html` file is often a template whose source no browser reads.
   Prettier's parser is the oracle, and WHATWG the norm it is judged against.
-- Versions follow Prettier's pin (3.10.1): the `angular-html-parser` it bundles.
-  Angular's and Astro's oracles are their latest releases instead: what a template does is what the compiler its users build with reads.
-  Prettier's fork lags Angular's (10.13.0 is cut from 22.2), and Prettier has no Astro parser of its own (`prettier-plugin-astro` uses `@astrojs/compiler-rs` too).
+- A compiler's oracle (Vue's, Angular's, Astro's) is its latest stable release: what a template does is what the compiler its users build with reads.
+  HTML has none: its oracle follows Prettier's pin (3.10.1), the `angular-html-parser` it bundles,
+  and parse5, which reports the norm's errors, is its latest release, the nearest to the spec.
+  Prettier bundles no Vue or Astro parser (`prettier-plugin-astro` uses `@astrojs/compiler-rs` too), and its fork lags Angular's (10.13.0 is cut from 22.2).
 - Angular's older releases still supported (active or LTS) must read the output as they read the input:
   - Ours reports an expression's error (`None`, printed as written) only where the caller, printing it as TS, would make it read otherwise:
     Angular's own syntax (pipes, `;`, `{{ }}`) and what a TS printer drops (`f(a,)`).
@@ -82,8 +83,9 @@ one not parsed yet is in "The one rule" and the differential's `pending`.
 
 ### Bumping the oracles
 
-Prettier's pin moves the oracles: `angular-html-parser` follows its `package.json`, the rest the versions that ship with it.
-`@angular/compiler` moves with Angular's releases instead (every minor, and a patch on its parsing paths), `@astrojs/compiler-rs` with Astro's.
+Prettier's pin moves html's oracle: `angular-html-parser` follows its `package.json`.
+The rest move with their own stable releases: `@vue/compiler-dom`, `@angular/compiler` (every minor, and a patch on its parsing paths),
+`@astrojs/compiler-rs` (and the `withastro/oxc` rev it pins: an Astro entry citing an upstream fix is re-decided once the rev holds it), and parse5.
 For an Angular minor, list the commits on its parsing paths (`ml_parser`, `expression_parser`, `r3_*`, `template_parser`) that the last one's patches lack
 (`git log --cherry-pick --right-only v<old>...v<new>` in `angular/angular`): each shape it now reports or reads apart is read as above.
 
