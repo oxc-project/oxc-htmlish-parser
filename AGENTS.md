@@ -14,7 +14,7 @@ Parse behavior targets each dialect's oracle (not the spec), judged against its 
 | xhtml | html's | html's, but an XML parser closes every element at `/>` |
 | vue | `@vue/compiler-dom` 3.5.47 `parse`, in SFC mode | its `compile` of the root `<template>`'s content |
 | angular | `@angular/compiler` 22.3.2 `HtmlParser`, its `parseTemplate`'s readings of `@for`, `@if`, `@defer`'s triggers and microsyntax, and its expression parser's of `{{ }}`, `[x]`, `[(x)]`, `(x)`, `*x`, `{{ }}` in an attribute's value, block parameters and `@let` (pipes, comments, an action's statements) | its `parseTemplate` |
-| astro | `@astrojs/compiler-rs` 0.5.3 `parse` (its parser: `withastro/oxc` at `e5e100abf`, the rev 0.5.3 pins), what it drops read as its error | its `transform` |
+| astro | `@astrojs/compiler-rs` 0.6.0 `parse` (its parser: `withastro/oxc` at `fda989c19`, the rev 0.6.0 pins), what it drops read as its error | its `transform` |
 
 - xhtml has no `probe` or differential entry: it reads as html but at `/>`, where it follows the oracle.
 - A parse the oracle accepts may still fail to compile (a `<script>` in a Vue template): the norm's step is what "without an error" means.

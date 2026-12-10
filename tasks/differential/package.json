@@ -7,7 +7,7 @@
   },
   "dependencies": {
     "@angular/compiler": "22.3.2",
-    "@astrojs/compiler-rs": "0.5.3",
+    "@astrojs/compiler-rs": "0.6.0",
     "@vue/compiler-dom": "3.5.47",
     "angular-html-parser": "10.13.0",
     "parse5": "8.1.1",
