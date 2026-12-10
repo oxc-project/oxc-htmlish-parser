@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.17](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.16...oxc-htmlish-parser-v0.0.17) - 2026-12-10
+
+### Added
+
+- *(angular)* [**breaking**] read Angular 22.3's `++` and `--`, follow its latest release ([#75](https://github.com/oxc-project/oxc-htmlish-parser/pull/75))
+- *(astro)* [**breaking**] tell a spread child, and a spread after comments ([#73](https://github.com/oxc-project/oxc-htmlish-parser/pull/73))
+
 ## [0.0.16](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.15...oxc-htmlish-parser-v0.0.16) - 2026-12-09
 
 ### Fixed
