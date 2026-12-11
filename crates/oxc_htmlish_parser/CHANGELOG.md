@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.18](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.17...oxc-htmlish-parser-v0.0.18) - 2026-12-11
+
+### Fixed
+
+- *(astro)* read a regular expression after a statement's head, and `of` as a variable outside a `for` head ([#78](https://github.com/oxc-project/oxc-htmlish-parser/pull/78))
+
 ## [0.0.17](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.16...oxc-htmlish-parser-v0.0.17) - 2026-12-10
 
 ### Added
