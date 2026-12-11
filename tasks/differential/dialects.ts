@@ -87,6 +87,16 @@ const ASTRO_TOKENS = [
   "<a\u00a0b>", "<a b\u00a0c>", "<a b={c}\u3000d>", "{a &&\u00a0<p/>}", "{\u00a0<p/>\u00a0}", "<input{a}>", "<C{...a}/>", "<C /* c */ <T>/>",
   "{a // c\r}", "{a // c\u2028}", "{'a\\\r\nb'}", "{[...await /}/.exec(s)]}", "{1. / 2}", "{a && <C extends />}", "{<a/>{b}\n}",
   "{...a}", "<a b={<p {} />}>", "{/* c */ ...a}", "<a {/* c */ ...c}>", "{ // c\n...a}", "<p>{...a.map((x) => <b/>)}</p>",
+  // What a `)` or a word tells the lexer: a statement's head, a name, `of`; a division after any `}`
+  "{() => { if (a) /}/.test(b) }}", "{() => { while (a) /<p>/.exec(b) }}", "{() => { do a; while (b) /}/.test(c) }}",
+  "{() => { for await (const x of y) /}/.test(x) }}", "{() => { if (a) <p/> }}", "{`${() => { if (a) /}/.test(b) }}`}",
+  "{() => { for\u00a0(const x of /}/.exec(s)) x }}", "{a.if(b) / <C/>}", "{a?.for(b) / <C/>}", "{a. /* c */ while(b) / <C/>}",
+  "{({ if(a) {} }) / <C/>}", "{x as { if(a): b } / <C/>}", "{class { #if(a) {} }}", "{#a in b}",
+  "{of / <C/>}", "{of /x // }\n}", "{a.of / <C/>}", "{() => { for (of / <C/>;;) break }}",
+  "{() => { for (var a = of / <C/>;;) break }}", "{() => { for (const of of xs) of }}",
+  "{function() {} / <C/>}", "{class {} / <C/>}", "{async function() {} / <C/>}", "{@d class {} / <C/>}",
+  "{function(): {a: 1} {} / <C/>}", "{x as () => {} / <C/>}", "{x as keyof {a: 1} / <C/>}", "{({ a() {} }) / <C/>}",
+  "{() => { for (;{} / <C/>;) break }}", "{`${a}` / <C/>}", "{`${{a: `${b}`}}`}",
   // Names end at a character no JSX name holds: the rest is an attribute (`<Ns:Comp/>`), an end tag of one an error
   "<Ns:Comp a/>", "<a:b>", "</a:b>", "<a@b/>", "<scr!pt/>", "<a$b_c.d-e/>",
 ];
