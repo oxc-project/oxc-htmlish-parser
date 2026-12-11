@@ -150,3 +150,46 @@ Root sfc=false
     @[758..759] "z" =` [761..768] "${a, b}" expression
       AstroExpression [760..769] "`${a, b}`" code=[760..769] "`${a, b}`"
   Text [774..775] "\n" (nl|nl)
+  AstroExpression [775..805] "{() => { if (a) /}/.test(b) }}" code=[776..804] "() => { if (a) /}/.test(b) }"
+  AstroExpression [805..838] "{() => { while (a) /'/.test(b) }}" code=[806..837] "() => { while (a) /'/.test(b) }"
+  AstroExpression [838..877] "{() => { do a; while (b) /}/.test(c) }}" code=[839..876] "() => { do a; while (b) /}/.test(c) }"
+  Text [877..878] "\n" (nl|nl)
+  AstroExpression [878..891] "{of /x // }\n}" code=[879..890] "of /x // }\n"
+  AstroExpression [891..940] "{(() => { for (const x of /}/.exec(s)) f(x) })()}" code=[892..939] "(() => { for (const x of /}/.exec(s)) f(x) })()"
+  AstroExpression [940..986] "{() => { for\u{a0}(const x of /}/.exec(s)) f(x) }}" code=[941..985] "() => { for\u{a0}(const x of /}/.exec(s)) f(x) }"
+  AstroExpression [986..999] "{a.if(b) / c}" code=[987..998] "a.if(b) / c"
+  Text [999..1000] "\n" (nl|nl)
+  AstroExpression [1000..1054] "{`${(() => { for (const x of /'/.exec(s)) f(x) })()}`}" code=[1001..1053] "`${(() => { for (const x of /'/.exec(s)) f(x) })()}`"
+  Text [1054..1055] "\n" (nl|nl)
+  AstroExpression [1055..1116] "{(async () => { for await (const x of /}/.exec(s)) f(x) })()}" code=[1056..1115] "(async () => { for await (const x of /}/.exec(s)) f(x) })()"
+  Text [1116..1117] "\n" (nl|nl)
+  AstroExpression [1117..1180] "{class { #if(a) { return 1 } m(b) { return this.#if(b) / 2 } }}" code=[1118..1179] "class { #if(a) { return 1 } m(b) { return this.#if(b) / 2 } }"
+  Text [1180..1181] "\n" (nl|nl)
+  AstroExpression [1181..1205] "{x as { a: number } / 2}" code=[1182..1204] "x as { a: number } / 2"
+  AstroExpression [1205..1224] "{x as () => {} / 2}" code=[1206..1223] "x as () => {} / 2"
+  Text [1224..1225] "\n" (nl|nl)
+  AstroExpression [1225..1247] "{function() {} / <C/>}" code=[1226..1246] "function() {} / <C/>"
+    AstroChunk [1242..1246] "<C/>"
+      Element [1243..1244] "C" Html component self_closing no_end_tag span_end=1246
+  AstroExpression [1247..1264] "{class {} / <C/>}" code=[1248..1263] "class {} / <C/>"
+    AstroChunk [1259..1263] "<C/>"
+      Element [1260..1261] "C" Html component self_closing no_end_tag span_end=1263
+  AstroExpression [1264..1292] "{async function() {} / <C/>}" code=[1265..1291] "async function() {} / <C/>"
+    AstroChunk [1287..1291] "<C/>"
+      Element [1288..1289] "C" Html component self_closing no_end_tag span_end=1291
+  AstroExpression [1292..1314] "{x as () => {} / <C/>}" code=[1293..1313] "x as () => {} / <C/>"
+    AstroChunk [1309..1313] "<C/>"
+      Element [1310..1311] "C" Html component self_closing no_end_tag span_end=1313
+  AstroExpression [1314..1340] "{x as keyof {a: 1} / <C/>}" code=[1315..1339] "x as keyof {a: 1} / <C/>"
+    AstroChunk [1335..1339] "<C/>"
+      Element [1336..1337] "C" Html component self_closing no_end_tag span_end=1339
+  Text [1340..1341] "\n" (nl|nl)
+  AstroExpression [1341..1376] "{() => { for (;{} / <C/>;) break }}" code=[1342..1375] "() => { for (;{} / <C/>;) break }"
+    AstroChunk [1361..1365] "<C/>"
+      Element [1362..1363] "C" Html component self_closing no_end_tag span_end=1365
+  AstroExpression [1376..1411] "{() => { for (of / <C/>;;) break }}" code=[1377..1410] "() => { for (of / <C/>;;) break }"
+    AstroChunk [1395..1399] "<C/>"
+      Element [1396..1397] "C" Html component self_closing no_end_tag span_end=1399
+  Text [1411..1412] "\n" (nl|nl)
+  AstroExpression [1412..1458] "{() => { for\u{a0}(const x of /}/.exec(s)) f(x) }}" code=[1413..1457] "() => { for\u{a0}(const x of /}/.exec(s)) f(x) }"
+  Text [1458..1459] "\n" (nl|nl)

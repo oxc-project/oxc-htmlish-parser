@@ -522,13 +522,15 @@ Reading so would drop the source from the output.
 
 Ours: an error where the expression lexer reads a token as its compiler's parser does not:
 a `/` after a block's `}` is a division (`{(() => { if (a) {} /x}/.test(s) })()}`),
-a `<` in a type is markup (`{xs.map((f: <T>(x: T) => T) => <p/>)}`), and a keyword is one where it names a variable (`{of < b}`).
+a `<` in a type is markup (`{xs.map((f: <T>(x: T) => T) => <p/>)}`), and a keyword is one where it names a variable (`{yield < b}`).
 Astro's compiler parses the JS, which tells them apart.
 No real file seen holds them.
-The lexer could tell the first apart by tracking what each `{` opens, a block or an object, but not the rest without the grammar;
+Telling a block from an object as acorn's tokenizer does would misjudge a function's, a class's or a type's `}` without the grammar
+(`{async function() {} / <C/>}`, `{x as keyof {a: 1} / <C/>}`), reading the division after it as a regular expression,
+which runs to the next `/` and so takes the markup's (`<C/>`): another tree, not an error;
 a parser-level reader (the NOTE in `src/parser/astro.rs`) would read them all.
 `decided by: 3, cost`
-`fixture: astro/lexer-gaps.astro`
+`fixture: astro/lexer-gaps.astro`, `fixture: astro/lexer-gaps-type.astro`, `fixture: astro/lexer-gaps-keyword.astro`
 
 ### Quotes and slashes in start tags
 

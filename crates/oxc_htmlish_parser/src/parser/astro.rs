@@ -4,17 +4,19 @@
 //!   the first `---` before any `<`, `{` or `}` opens it, wherever it is on its line,
 //!   and the first `---` outside a string, a template literal, a comment and a regular expression closes it.
 //! - An expression's end, and its markup chunks, found by a JS lexer:
-//!   strings, template literals, comments, regular expressions and braces, and whether an operand comes next,
-//!   which tells a regular expression from a division and markup from a comparison, as its compiler's parser tells them.
+//!   strings, template literals, comments, regular expressions and brackets, and whether an operand comes next,
+//!   which tells a regular expression from a division and markup from a comparison, as its compiler's parser tells them;
+//!   a `)` closing a statement's head is followed by one ([`Open::Head`]).
 //!
 //! NOTE: The lexer approximates what the compiler's `oxc_parser` decides from its grammar
 //! (whether an operand comes next, type arguments), and the differential keeps the two in step.
 //! Sharing them takes a parser-level API, not `oxc_parser`'s lexer, which leaves those decisions to its parser:
-//! - parse an expression from an offset up to the `}` (or backtick) that closes it, and return where that is;
-//! - call a hook where a primary expression starts with `<`, for this crate to read the markup and the parser to resume after it.
+//! - parse an expression from an offset up to the `}` (or backtick) that closes it, and return where that is
+//!   (`parse_expression_at`, oxc #29124);
+//! - call a hook where a primary expression starts with `<`, for this crate to read the markup and the parser to resume after it
+//!   (none yet: a follow-up on the first).
 //!
-//! A trait here could take such a reader, injected by a caller that has `oxc_parser`, with this lexer as the default,
-//! so that this crate does not depend on it.
+//! It is taken only for a reported misread that needs the grammar (AGENTS.md#scope).
 
 use memchr::{memchr3, memchr3_iter};
 
@@ -111,19 +113,13 @@ impl Builder<'_> {
         let template = self.bytes[open] == b'`';
         let unterminated = || error(DiagnosticKind::UnterminatedExpression, span(open, open + 1));
         let bytes = self.bytes;
-        // One per open template literal: 0 in its text, the brace depth in its `${}`
-        let mut templates: Vec<u32> = if template { vec![0] } else { vec![] };
-        // Braces open outside template literals
-        let mut braces = 0u32;
-        // Parens and brackets open outside template literals and braces
-        let mut nested = 0u32;
+        let mut stack: Vec<Open> = if template { vec![Open::Template] } else { vec![] };
         let mut top_level_comma = false;
         let mut operand = true;
-        // The last token was a `.`: a keyword after it is a property name
-        let mut dot = false;
+        let mut last = Last::Other;
         let mut i = open + 1;
         loop {
-            if templates.last() == Some(&0) {
+            if stack.last() == Some(&Open::Template) {
                 // A `\\` escapes the last byte, if any
                 let Some(k) = bytes.get(i..).and_then(|rest| memchr3(b'`', b'\\', b'$', rest))
                 else {
@@ -133,15 +129,15 @@ impl Builder<'_> {
                 match bytes[i] {
                     b'\\' => i += 2,
                     b'`' => {
-                        templates.pop();
-                        if template && templates.is_empty() {
+                        stack.pop();
+                        if template && stack.is_empty() {
                             return Ok((i, false));
                         }
                         operand = false;
                         i += 1;
                     }
                     _ if bytes.get(i + 1) == Some(&b'{') => {
-                        *templates.last_mut().expect("in a template") = 1;
+                        stack.push(Open::Substitution);
                         operand = true;
                         i += 2;
                     }
@@ -157,22 +153,18 @@ impl Builder<'_> {
                 continue;
             }
             let next = bytes.get(i + 1).copied();
-            let was_dot = std::mem::take(&mut dot);
+            let mut now = Last::Other;
             match b {
                 b'}' => {
-                    match templates.last_mut() {
-                        Some(depth) => *depth -= 1,
-                        None if braces == 0 => return Ok((i, top_level_comma)),
-                        None => braces -= 1,
-                    }
                     operand = false;
+                    let brace =
+                        stack.iter().rposition(|it| matches!(it, Open::Brace | Open::Substitution));
+                    let Some(at) = brace else { return Ok((i, top_level_comma)) };
+                    stack.truncate(at);
                     i += 1;
                 }
                 b'{' => {
-                    match templates.last_mut() {
-                        Some(depth) => *depth += 1,
-                        None => braces += 1,
-                    }
+                    stack.push(Open::Brace);
                     operand = true;
                     i += 1;
                 }
@@ -193,7 +185,7 @@ impl Builder<'_> {
                     operand = false;
                 }
                 b'`' => {
-                    templates.push(0);
+                    stack.push(Open::Template);
                     i += 1;
                 }
                 b'/' if operand => {
@@ -211,21 +203,24 @@ impl Builder<'_> {
                     operand = false;
                 }
                 b'(' | b'[' => {
-                    if templates.is_empty() && braces == 0 {
-                        nested += 1;
-                    }
+                    stack.push(if b == b'(' && last == Last::Head {
+                        Open::Head
+                    } else {
+                        Open::Group
+                    });
                     operand = true;
                     i += 1;
                 }
                 b')' | b']' => {
-                    if templates.is_empty() && braces == 0 {
-                        nested = nested.saturating_sub(1);
-                    }
                     operand = false;
+                    // A statement's head (`if (a)`), which a statement follows
+                    if matches!(stack.last(), Some(Open::Head | Open::Group)) {
+                        operand = stack.pop() == Some(Open::Head);
+                    }
                     i += 1;
                 }
                 b',' => {
-                    top_level_comma |= templates.is_empty() && braces == 0 && nested == 0;
+                    top_level_comma |= stack.is_empty();
                     operand = true;
                     i += 1;
                 }
@@ -241,8 +236,8 @@ impl Builder<'_> {
                     operand = true;
                     i += 3;
                 }
-                b'.' => {
-                    dot = true;
+                b'.' | b'#' => {
+                    now = Last::Name;
                     operand = true;
                     i += 1;
                 }
@@ -251,26 +246,38 @@ impl Builder<'_> {
                     || b == 0x0B
                     || (b >= 0x80 && self.js_ws_len(i) > 0) =>
                 {
-                    dot = was_dot;
+                    now = last;
                     i = self.skip_js_ws(i);
                 }
                 b if is_js_identifier_part(b) => {
                     let start = i;
-                    i = self.skip(i, is_js_identifier_part);
+                    i = self.skip_js_word(i);
                     // A number's `.` and fraction (`1.`, `1.5`)
                     if b.is_ascii_digit()
                         && bytes.get(i) == Some(&b'.')
                         && bytes.get(i + 1) != Some(&b'.')
                     {
-                        i = self.skip(i + 1, is_js_identifier_part);
+                        i = self.skip_js_word(i + 1);
                     }
-                    operand = !was_dot && before_operand(&bytes[start..i]);
+                    let word = &bytes[start..i];
+                    let name = last == Last::Name;
+                    // `of` names a variable but after a binding in a `for`'s head (`for (x of`, not `for (of /`)
+                    let of = word == b"of" && !operand && stack.last() == Some(&Open::Head);
+                    operand = !name && (before_operand(word) || of);
+                    now = match word {
+                        _ if name => Last::Other,
+                        b"if" | b"while" | b"for" | b"with" => Last::Head,
+                        // `for await (`
+                        b"await" if last == Last::Head => Last::Head,
+                        _ => Last::Other,
+                    };
                 }
                 _ => {
                     operand = true;
                     i += 1;
                 }
             }
+            last = now;
         }
     }
 
@@ -311,6 +318,18 @@ impl Builder<'_> {
     pub(super) fn skip_js_ws(&self, mut at: usize) -> usize {
         while let n @ 1.. = self.js_ws_len(at) {
             at += n;
+        }
+        at
+    }
+
+    /// Past the identifier's or number's bytes at `at`, up to JS whitespace (`for\u{a0}(` is `for`).
+    fn skip_js_word(&self, mut at: usize) -> usize {
+        while self
+            .bytes
+            .get(at)
+            .is_some_and(|&b| is_js_identifier_part(b) && (b < 0x80 || self.js_ws_len(at) == 0))
+        {
+            at += 1;
         }
         at
     }
@@ -445,12 +464,37 @@ impl Builder<'_> {
     }
 }
 
+/// What is open in an expression's JS: a bracket, or a template literal's text or substitution.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Open {
+    /// A statement's head's `(` (`if (`, `while (`, `for (`, `with (`): an operand follows its `)`.
+    Head,
+    /// Any other `(`, or a `[`.
+    Group,
+    /// A `{`, whose `}` no operand follows: a block's, which a regular expression may follow, is read as an object's
+    /// (DIVERGENCES.md#what-the-js-lexer-cannot-tell).
+    Brace,
+    /// A template literal's text.
+    Template,
+    /// A template literal's `${`.
+    Substitution,
+}
+
+/// What the last token tells about a word or a `(` after it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Last {
+    /// `if`, `while`, `for`, `with` or `for await`: a `(` opens its head.
+    Head,
+    /// `.` or `#`: a property's name follows, no keyword (`a.if`, `#if`).
+    Name,
+    Other,
+}
+
 /// A keyword an operand follows: a `/` after one starts a regular expression, a `<` markup.
 fn before_operand(word: &[u8]) -> bool {
     matches!(
         word,
         b"in"
-            | b"of"
             | b"instanceof"
             | b"typeof"
             | b"void"

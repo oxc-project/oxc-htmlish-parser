@@ -51,3 +51,7 @@ Root sfc=false
     @[165..176] "{\u{a0}...nbsp}" spread
       AstroExpression [165..176] "{\u{a0}...nbsp}" code=[171..175] "nbsp" spread
   Text [179..180] "\n" (nl|nl)
+  Element [181..182] "a" Html end_tag=[238..242] "</a>"
+    @[183..184] "x" =` [186..236] "${(() => { for (const x of /{/.exec(s)) f(x) })()}" expression
+      AstroExpression [185..237] "`${(() => { for (const x of /{/.exec(s)) f(x) })()}`" code=[185..237] "`${(() => { for (const x of /{/.exec(s)) f(x) })()}`"
+  Text [242..243] "\n" (nl|nl)

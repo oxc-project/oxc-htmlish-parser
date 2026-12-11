@@ -120,9 +120,14 @@ Step 1 holds a printer to a norm's tree only where the input has no parse error.
   An Angular expression's tokens are read as its compiler reads the text, a character reference as its character (`&quot;` a quote), their spans as written.
 - Facts that need no formatting option belong here (whitespace around text, how a tag was written, directive parts and Angular binding and block kinds, `v-for`'s, `@for`'s, `@if`'s, `@defer`'s triggers' and Angular's microsyntax's splits, an Angular expression's pipes (at its root and nested) and comment, an action's statements, `{{ }}` in Angular's attribute values, `ngNonBindable`'s content read as its compiler reads it (blocks, `@let` and `{{ }}` as text, attributes plain), what Astro's compiler renders an element as (`AstroElement`: a component, a slot) and its names do (`AstroElement::is_component_name`), an Astro spread, an attribute's (`AttributeKind::AstroSpread`) or a child's (`AstroExpression::spread`), an Astro expression's kind (`AstroExpressionKind`: markup, no code, a comma in no bracket), `pre`'s ignored first line break);
   formatter policy (CSS display, whitespace sensitivity) does not.
-- No dependency on `oxc_parser`: expressions are spans.
-  Astro's end where a JS lexer says (`src/parser/astro.rs`), which reads a corpus of real files as its compiler does;
-  a dialect that needs a JS parse to find an expression's end takes a validator from the caller.
+- No dependency on `oxc_parser` for now: expressions are spans.
+  An expression ends where a JS lexer says (Astro's in `src/parser/astro.rs`), which reads a corpus of real files as its compiler does.
+  A reading the lexer gets wrong must end in an error, never in another tree, and is a divergence (DIVERGENCES.md#what-the-js-lexer-cannot-tell).
+  A reported one is fixed in the lexer first (a bug, or more of the parser's context it works out, such as what a `)` closed),
+  but never by reading a division as a regular expression where the lexer may misjudge one:
+  a regular expression runs to the next `/`, which markup always holds (`<C/>`), so the misread drops markup without an error;
+  only one that needs the grammar takes a parser-level reader from `oxc_parser` (the NOTE in `src/parser/astro.rs`), a dependency then:
+  Svelte's expressions hold no markup and need only its first API, Astro's its hook too.
   An Angular expression's JS structure (a conditional, what a pipe's parens are part of) is the caller's TS parse to read:
   ours reads only what `|` splits, which no JS parser does (its pipes, their spans and parens).
 - A source built from a template (html-in-js) takes the caller's test for its placeholders (`ParserOptions::template_placeholder`).
