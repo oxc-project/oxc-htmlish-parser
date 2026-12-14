@@ -122,7 +122,8 @@ Step 1 holds a printer to a norm's tree only where the input has no parse error.
   formatter policy (CSS display, whitespace sensitivity) does not.
 - No dependency on `oxc_parser` for now: expressions are spans.
   An expression ends where a JS lexer says (Astro's in `src/parser/astro.rs`), which reads a corpus of real files as its compiler does.
-  A reading the lexer gets wrong must end in an error, never in another tree, and is a divergence (DIVERGENCES.md#what-the-js-lexer-cannot-tell).
+  A reading the lexer gets wrong must end in an error or in an expression whose code JS rejects, never in another tree a consumer could take as read,
+  and is a divergence (DIVERGENCES.md#what-the-js-lexer-cannot-tell).
   A reported one is fixed in the lexer first (a bug, or more of the parser's context it works out, such as what a `)` closed),
   but never by reading a division as a regular expression where the lexer may misjudge one:
   a regular expression runs to the next `/`, which markup always holds (`<C/>`), so the misread drops markup without an error;

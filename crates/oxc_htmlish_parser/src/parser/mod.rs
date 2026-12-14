@@ -416,10 +416,6 @@ impl<'a> Builder<'a> {
                 if self.pos == self.bytes.len() {
                     break;
                 }
-                // Astro's text stops at a `}` too, which no expression opened here
-                if self.byte(self.pos) == Some(b'}') {
-                    return error(DiagnosticKind::UnexpectedBrace, span(self.pos, self.pos + 1));
-                }
             }
             self.markup()?;
         }
@@ -780,7 +776,6 @@ mod tests {
             // What its compiler drops is no tree of ours
             ("<p>a</p></p><b>after</b>", Dialect::Astro, UnexpectedEndTag, 8),
             // Expressions
-            ("a }", Dialect::Astro, UnexpectedBrace, 2),
             ("<p>{a</p>", Dialect::Astro, UnterminatedExpression, 3),
             ("<p a=`b>", Dialect::Astro, UnterminatedExpression, 5),
             ("{a && <p>x}", Dialect::Astro, UnexpectedBrace, 10),

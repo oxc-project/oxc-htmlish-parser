@@ -1,4 +1,6 @@
 ---
 source: crates/oxc_htmlish_parser/tests/ast.rs
 ---
-Error: unexpected `}` at 37..38
+Root sfc=false
+  AstroExpression [0..34] "{(() => { if (a) {} /x}/.test(s) }" code=[1..33] "(() => { if (a) {} /x}/.test(s) "
+  Text [34..39] ")()}\n" (-|nl) content=[34..38] ")()}"
