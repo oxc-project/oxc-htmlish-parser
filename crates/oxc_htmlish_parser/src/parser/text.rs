@@ -5,7 +5,7 @@ use memchr::{memchr2, memchr3, memrchr};
 use super::*;
 
 impl Builder<'_> {
-    /// Text from `pos` up to `limit`, or to the next markup when `markup_ends`, and in Astro to a `}` no expression here opened.
+    /// Text from `pos` up to `limit`, or to the next markup when `markup_ends`, and in an Astro expression's markup to a `}`.
     /// `{{ }}`, Angular blocks, `@let`, ICU expressions and Astro's expressions split it.
     pub(super) fn text(&mut self, limit: usize, markup_ends: bool) -> PResult<()> {
         let interpolate = self.interpolates();
@@ -104,8 +104,15 @@ impl Builder<'_> {
                     }
                     continue;
                 }
-                // The caller's to read: an expression's end, or an error
-                b'}' if astro => break,
+                // In an expression's markup, the caller's to read: the expression's end, or an error;
+                // text elsewhere (DIVERGENCES.md#a-brace-no-expression-takes)
+                b'}' if astro => {
+                    if matches!(self.nodes[self.base_parent.index()].kind, NodeKind::AstroChunk) {
+                        break;
+                    }
+                    self.pos += 1;
+                    continue;
+                }
                 _ => {}
             }
             if self.byte(self.pos + 1) != Some(b'{')

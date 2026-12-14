@@ -504,26 +504,39 @@ A by-product of stepping over the `>` with the JS lexer; withastro/oxc#13 would 
 `fixture: astro/markup.astro`
 `runner: text after <script/>`
 
+### A brace no expression takes
+
+Ours: text, kept as written: `a}b` is the text `a}b`, and `<p>a}b</p>` a `p` holding it;
+in an expression's markup, an error, as in JSX (`{a && <p>x}</p>}`).
+Astro's compiler drops the `}` with the text after it up to the next `<` at the root, and reports it inside an element.
+A by-product of the root's recovery, which skips what it does not expect; withastro/oxc#13 would read it as text where no expression is open, as ours does.
+`decided by: 3, representation`
+`fixture: astro/stray-brace.astro`
+
 ### Source the compiler drops
 
-Ours: an error: an end tag no open element takes (`<p>a</p></p><b>after</b>`), an unterminated comment, a `}` no expression takes (`a}`).
+Ours: an error: an end tag no open element takes (`<p>a</p></p><b>after</b>`), an unterminated comment.
 Astro's compiler drops the rest of the component after the end tag, without an error,
-an unterminated comment through its first `>` and the text after it, or to the end, a `}` with the text after it up to the next `<` (`a}b` drops `}b`),
+an unterminated comment through its first `>` and the text after it, or to the end,
 and a JS comment between an expression's sibling chunks, which ours reads as JS, the next sibling with it (`{a && <p/> /* c */ <b/>}`).
-By-products: the root has no check for an end tag no element takes, and the comment's and the `}`'s recovery leave the text after them to the root's;
+By-products: the root has no check for an end tag no element takes, and the comment's recovery leaves the text after it to the root's;
 the JS comment it means, as JS trivia (kept in its `comments`).
-withastro/oxc#13 would report the end tag and read the `}` as text.
+withastro/oxc#13 would report the end tag.
 Reading so would drop the source from the output.
 `dialects.ts` reads a drop as the compiler's error, but a void element's end tag and the text after `<script/>`.
 `decided by: 4 (the shared reading; the compiler's would drop source)`
-`fixture: astro/stray-end-tag.astro`, `fixture: astro/unterminated-comment.astro`, `fixture: astro/stray-brace.astro`
+`fixture: astro/stray-end-tag.astro`, `fixture: astro/unterminated-comment.astro`
 
 ### What the JS lexer cannot tell
 
-Ours: an error where the expression lexer reads a token as its compiler's parser does not:
+Ours: an error, or an expression whose code JS rejects, where the expression lexer reads a token as its compiler's parser does not:
 a `/` after a block's `}` is a division (`{(() => { if (a) {} /x}/.test(s) })()}`),
 a `<` in a type is markup (`{xs.map((f: <T>(x: T) => T) => <p/>)}`), and a keyword is one where it names a variable (`{yield < b}`).
 Astro's compiler parses the JS, which tells them apart.
+A `}` the lexer takes from a token the compiler reads (a regular expression's, as in the first) is one too many, so it ends the expression at an earlier `}`, the rest text (DIVERGENCES.md#a-brace-no-expression-takes):
+the compiler's parser has a bracket open there, so JS rejects the code.
+But a keyword naming a variable reads a division as a regular expression, which may take a line comment's `//` and end the expression at a `}` in it: another tree, not an error (`{yield /2 // }⏎}`);
+only `yield` and `await` can name one, which the strict module Astro compiles a component to reserves, so no file that builds does.
 No real file seen holds them.
 Telling a block from an object as acorn's tokenizer does would misjudge a function's, a class's or a type's `}` without the grammar
 (`{async function() {} / <C/>}`, `{x as keyof {a: 1} / <C/>}`), reading the division after it as a regular expression,

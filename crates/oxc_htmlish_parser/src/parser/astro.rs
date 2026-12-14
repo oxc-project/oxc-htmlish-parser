@@ -188,7 +188,7 @@ impl Builder<'_> {
                     stack.push(Open::Template);
                     i += 1;
                 }
-                b'/' if operand => {
+                b'/' if operand && last != Last::Angle => {
                     let Some(end) = regex_end(bytes, i) else { return unterminated() };
                     i = end;
                     operand = false;
@@ -271,6 +271,12 @@ impl Builder<'_> {
                         b"await" if last == Last::Head => Last::Head,
                         _ => Last::Other,
                     };
+                }
+                // An arrow's `>` aside ([`Last::Angle`])
+                b'>' if bytes[i - 1] != b'=' => {
+                    now = Last::Angle;
+                    operand = true;
+                    i += 1;
                 }
                 _ => {
                     operand = true;
@@ -487,6 +493,9 @@ enum Last {
     Head,
     /// `.` or `#`: a property's name follows, no keyword (`a.if`, `#if`).
     Name,
+    /// A `>` but an arrow's: a comparison's, which an operand follows (`a > <b/>`), or a type's closing one, which a division does (`x as A<B> / 2`).
+    /// A `/` after it is a division: a regular expression it would misjudge runs past what ends the expression (AGENTS.md#scope).
+    Angle,
     Other,
 }
 

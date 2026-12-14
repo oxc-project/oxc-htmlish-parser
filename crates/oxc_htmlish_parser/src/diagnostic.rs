@@ -56,7 +56,7 @@ pub enum DiagnosticKind {
     UnclosedElement,
     /// Astro: an expression's `{` without its `}`, or a template literal value's backtick without its own.
     UnterminatedExpression,
-    /// Astro: a `}` that closes no expression.
+    /// Astro: a `}` in an expression's markup that closes no expression (`{a && <p>x}`).
     UnexpectedBrace,
 }
 

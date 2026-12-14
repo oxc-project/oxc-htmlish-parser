@@ -193,3 +193,9 @@ Root sfc=false
   Text [1411..1412] "\n" (nl|nl)
   AstroExpression [1412..1458] "{() => { for\u{a0}(const x of /}/.exec(s)) f(x) }}" code=[1413..1457] "() => { for\u{a0}(const x of /}/.exec(s)) f(x) }"
   Text [1458..1459] "\n" (nl|nl)
+  AstroExpression [1459..1481] "{x as A<B> / 2 + <C/>}" code=[1460..1480] "x as A<B> / 2 + <C/>"
+    AstroChunk [1476..1480] "<C/>"
+      Element [1477..1478] "C" Html component self_closing no_end_tag span_end=1480
+  AstroExpression [1481..1501] "{x as A<B> /2 // }\n}" code=[1482..1500] "x as A<B> /2 // }\n"
+  AstroExpression [1501..1532] "{xs.filter((x) => /}/.test(x))}" code=[1502..1531] "xs.filter((x) => /}/.test(x))"
+  Text [1532..1533] "\n" (nl|nl)
