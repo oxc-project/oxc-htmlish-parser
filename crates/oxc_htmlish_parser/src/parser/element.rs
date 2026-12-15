@@ -367,7 +367,7 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Angular and Astro: a comment where an attribute could start in the start tag at `tag_start`, `at` at its `/`:
+    /// Angular, Astro and Svelte: a comment where an attribute could start in the start tag at `tag_start`, `at` at its `/`:
     /// `//` up to the line break, which it may run past the `>` to (`<div a // c>`), its trailing whitespace left out;
     /// `/*` through `*/`.
     pub(super) fn start_tag_comment(&self, tag_start: usize, at: usize) -> PResult<Attribute<'a>> {
@@ -424,7 +424,7 @@ impl<'a> Builder<'a> {
     }
 
     /// The value after the name ending at `name_end`, when a `=` follows.
-    fn attribute_value(&self, name_end: usize) -> PResult<Option<AttributeValue>> {
+    pub(super) fn attribute_value(&self, name_end: usize) -> PResult<Option<AttributeValue>> {
         let eq = self.skip_ws(name_end);
         if self.byte(eq) != Some(b'=') {
             return Ok(None);

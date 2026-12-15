@@ -7,8 +7,8 @@ use memchr::memchr2;
 use super::*;
 
 impl<'a> Builder<'a> {
-    /// `<` followed by what can start markup, as at [`Self::at_markup`] but that `<>` is a fragment and `<?` text,
-    /// as its compiler reads them.
+    /// `<` followed by what can start markup, as its compiler reads it: a tag, a comment, a declaration, or a fragment (`<>`);
+    /// `<?` and a void element's end tag (`</br>`, its name past JS comments) are text.
     #[inline]
     pub(in crate::parser) fn astro_at_markup(&self, at: usize) -> bool {
         (is_tag_start(self.bytes, at)
@@ -20,14 +20,16 @@ impl<'a> Builder<'a> {
     /// The end tag at `at` (`</`) closes a void element, which makes it text (DIVERGENCES.md#void-element-end-tags).
     #[inline(never)]
     fn astro_at_void_end_tag(&self, at: usize) -> bool {
-        self.void_end_tag(self.astro_end_tag_name_start(at))
+        self.void_end_tag(self.astro_end_tag_name_start(at).1)
     }
 
-    /// Where an end tag's name starts after the `<` at `start`: past whitespace and JS comments, before the `/` and after it
-    /// (`</ /* c */ p>`, `<// c⏎/p>`), as JSX reads them.
-    fn astro_end_tag_name_start(&self, start: usize) -> usize {
+    /// Where the end tag's `/` and its name start after the `<` at `start`: past whitespace and JS comments, before the `/` and after it
+    /// (`</ /* c */ p>`, `<// c⏎/p>`), as JSX reads them; both where the `/` would be when none follows the comments (`<// c⏎p>`).
+    fn astro_end_tag_name_start(&self, start: usize) -> (usize, usize) {
         let slash = self.skip_js_trivia(start + 1);
-        if self.byte(slash) == Some(b'/') { self.skip_js_trivia(slash + 1) } else { slash }
+        let name_start =
+            if self.byte(slash) == Some(b'/') { self.skip_js_trivia(slash + 1) } else { slash };
+        (slash, name_start)
     }
 
     /// The markup at `pos`, where [`Self::astro_at_markup`] holds.
@@ -37,15 +39,14 @@ impl<'a> Builder<'a> {
             b'/' => {
                 // Astro's compiler reads JS comments before a name or the end tag's `/` as JSX does
                 // (`</* c */p>`, `<// c⏎p>`, `<// c⏎/p>`)
-                let comment = matches!(self.byte(start + 2), Some(b'/' | b'*'));
-                let slash = self.skip_js_trivia(start + 1);
+                let (slash, name_start) = self.astro_end_tag_name_start(start);
+                // Past a comment, no `/`: a start tag (`<// c⏎p>`)
                 if self.byte(slash) != Some(b'/') {
                     return self.start_tag(slash);
                 }
-                let name_start = self.skip_js_trivia(slash + 1);
                 // As in the HTML tokenizer, `</` without a name is a bogus comment (`</3>`),
-                // but a name JS starts an identifier with (`</日本>`)
-                if !comment
+                // but a name JS starts an identifier with (`</日本>`); not past a comment
+                if slash == start + 1
                     && self
                         .byte(name_start)
                         .is_some_and(|b| !is_js_identifier_start(b) && b != b'>')
@@ -173,15 +174,8 @@ impl<'a> Builder<'a> {
                 let value = AttributeValue { span: span(value_start + 1, close), quote };
                 return Ok((Some(value), AttributeKind::AstroExpression(id)));
             }
-            Some(q @ (b'"' | b'\'')) => {
-                let Some(close) = self.find(value_start + 1, self.bytes.len(), &[q]) else {
-                    return error(
-                        DiagnosticKind::UnterminatedAttributeValue,
-                        span(value_start, self.bytes.len()),
-                    );
-                };
-                AttributeValue { span: span(value_start + 1, close), quote: quote(q) }
-            }
+            // As in HTML
+            Some(b'"' | b'\'') => self.attribute_value(name_end)?.expect("after a `=`"),
             // Astro's compiler ends it at a brace or `<` too (`a=b{c}`)
             _ => {
                 let end = self.until_ws_or(value_start, |b| matches!(b, b'>' | b'{' | b'}' | b'<'));

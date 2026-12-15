@@ -248,6 +248,8 @@ impl Rules {
     };
 
     /// `</ div>` closes as in Vue; a comment closes at `-->` only.
+    /// Its text, markup and raw text are read in `astro/`, which does what `void_end_tag_text`, `script_escapes` and `end_tag_whitespace` say
+    /// on its own, reading none of them.
     const ASTRO: Self = Self {
         html: false,
         whatwg: false,
@@ -456,24 +458,24 @@ impl<'a> Builder<'a> {
     fn run(&mut self) -> PResult<()> {
         if self.rules.astro {
             self.astro_children()?;
-        }
-        if self.rules.svelte {
+        } else if self.rules.svelte {
             while self.pos < self.bytes.len() {
                 self.svelte_text()?;
                 if self.pos < self.bytes.len() {
                     self.svelte_markup()?;
                 }
             }
-        }
-        while self.pos < self.bytes.len() {
-            // The text stops at markup, or at the end
-            if !self.at_markup(self.pos) {
-                self.text(self.bytes.len(), true)?;
-                if self.pos == self.bytes.len() {
-                    break;
+        } else {
+            while self.pos < self.bytes.len() {
+                // The text stops at markup, or at the end
+                if !self.at_markup(self.pos) {
+                    self.text(self.bytes.len(), true)?;
+                    if self.pos == self.bytes.len() {
+                        break;
+                    }
                 }
+                self.markup()?;
             }
-            self.markup()?;
         }
         while let Some(open) = self.stack.pop() {
             let (kind, start) = match open.braced {
