@@ -186,29 +186,8 @@ impl Builder<'_> {
             }
             (at, gt)
         };
-        self.close_svelte_raw(content_start, close_start, name.len(), gt);
+        self.close_raw_text(content_start, close_start, name.len(), gt);
         Ok(())
-    }
-
-    /// Ends the raw text element at the top of the stack: its text from `text_start`,
-    /// its end tag from `close_start`, its name `name_len` long, through the `>` at `gt`.
-    fn close_svelte_raw(
-        &mut self,
-        text_start: usize,
-        close_start: usize,
-        name_len: usize,
-        gt: usize,
-    ) {
-        self.push_text(text_start, close_start);
-        self.pos = gt + 1;
-        let open = self.stack.pop().expect("pushed by start_tag");
-        let name_end = close_start + 2 + name_len;
-        let end_tag = EndTag {
-            span: span(close_start, gt + 1),
-            name: span(close_start + 2, name_end),
-            ignored: self.ignored(name_end, gt),
-        };
-        self.close(&open, Some(end_tag), close_start);
     }
 
     /// A `textarea`'s content up to its end tag (`</textarea`, case-insensitive, then whitespace or `>`), its `{}` expressions
@@ -238,7 +217,7 @@ impl Builder<'_> {
             }
             self.pos += 1;
         };
-        self.close_svelte_raw(start, close_start, "textarea".len(), gt);
+        self.close_raw_text(start, close_start, "textarea".len(), gt);
         Ok(())
     }
 

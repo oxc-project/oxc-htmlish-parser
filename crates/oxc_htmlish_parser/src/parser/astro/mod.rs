@@ -18,6 +18,8 @@
 
 use super::*;
 
+mod tag;
+
 /// Where an Astro expression is ([`Builder::expression`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Place {
