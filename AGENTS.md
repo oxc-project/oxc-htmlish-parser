@@ -136,7 +136,7 @@ Step 1 holds a printer to a norm's tree only where the input has no parse error.
   A reported one is fixed in the lexer first (a bug, or more of the parser's context it works out, such as what a `)` closed),
   but never by reading a division as a regular expression where the lexer may misjudge one:
   a regular expression runs to the next `/`, which markup always holds (`<C/>`), so the misread drops markup without an error;
-  only one that needs the grammar takes a parser-level reader from `oxc_parser` (the NOTE in `src/parser/astro.rs`), a dependency then:
+  only one that needs the grammar takes a parser-level reader from `oxc_parser` (the NOTE in `src/parser/astro/mod.rs`), a dependency then:
   Svelte's expressions hold no markup and need only its first API, Astro's its hook too.
   An Angular expression's JS structure (a conditional, what a pipe's parens are part of) is the caller's TS parse to read:
   ours reads only what `|` splits, which no JS parser does (its pipes, their spans and parens).

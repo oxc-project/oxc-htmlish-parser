@@ -5,37 +5,26 @@ use oxc_allocator::ArenaBox;
 use super::*;
 
 impl Builder<'_> {
+    /// The markup at `pos` (Astro's: [`Self::astro_markup`]).
     pub(super) fn markup(&mut self) -> PResult<()> {
         let start = self.pos;
         match self.bytes[start + 1] {
-            // Astro's compiler reads JS comments before a name or the end tag's `/` as JSX does
-            // (`</* c */p>`, `<// c⏎p>`, `<// c⏎/p>`)
-            b'/' if self.rules.astro && matches!(self.byte(start + 2), Some(b'/' | b'*')) => {
-                let after = self.skip_js_trivia(start + 1);
-                if self.byte(after) == Some(b'/') { self.end_tag() } else { self.start_tag(after) }
-            }
-            // As in the HTML tokenizer, `</` without a name right after it is a bogus comment (`</3>`);
-            // htm's `<//>` aside (DIVERGENCES.md#end-tag-without-a-name).
-            // Vue and Angular take whitespace before the name (`</ div>`, DIVERGENCES.md#end-tag-after-whitespace);
-            // Astro's compiler a name JS starts an identifier with (`</日本>`).
-            b'/' if self.byte(self.end_tag_name_start(start)).is_some_and(|b| {
-                let name = if self.rules.astro {
-                    is_js_identifier_start(b)
+            b'/' => {
+                // As in the HTML tokenizer, `</` without a name right after it is a bogus comment (`</3>`);
+                // htm's `<//>` aside (DIVERGENCES.md#end-tag-without-a-name).
+                // Vue and Angular take whitespace before the name (`</ div>`, DIVERGENCES.md#end-tag-after-whitespace).
+                let name_start = self.end_tag_name_start(start);
+                if self.byte(name_start).is_some_and(|b| {
+                    !b.is_ascii_alphabetic() && b != b'>' && !(b == b'/' && self.rules.htm_closing)
+                }) {
+                    self.bogus_comment(2)
                 } else {
-                    b.is_ascii_alphabetic()
-                };
-                !name && b != b'>' && !(b == b'/' && self.rules.htm_closing)
-            }) =>
-            {
-                self.bogus_comment(2)
+                    self.end_tag(name_start)
+                }
             }
-            b'/' => self.end_tag(),
             b'!' if self.starts_with_ci(start, "<!--") => self.comment(),
-            // Astro's compiler reads CDATA as any `<!` (DIVERGENCES.md#bogus-comments-and-cdata-in-astro), Svelte's page too
-            b'!' if !self.rules.astro
-                && !self.rules.svelte
-                && self.bytes[start..].starts_with(b"<![CDATA[") =>
-            {
+            // Svelte's page reads CDATA as any `<!`
+            b'!' if !self.rules.svelte && self.bytes[start..].starts_with(b"<![CDATA[") => {
                 let Some(close) = self.find(start + 9, self.bytes.len(), b"]]>") else {
                     return error(DiagnosticKind::UnterminatedCdata, span(start, start + 9));
                 };
@@ -57,13 +46,13 @@ impl Builder<'_> {
         let start = self.pos;
         match self.byte(start + 1) {
             Some(b'/') if self.byte(start + 2) == Some(b'!') => self.bogus_comment(2),
-            Some(b'/') => self.end_tag(),
+            Some(b'/') => self.end_tag(self.end_tag_name_start(start)),
             Some(b'!') => self.markup(),
             _ => self.start_tag(start + 1),
         }
     }
 
-    fn comment(&mut self) -> PResult<()> {
+    pub(super) fn comment(&mut self) -> PResult<()> {
         let start = self.pos;
         let content_start = start + 4;
         // (DIVERGENCES.md#abruptly-closed-empty-comment)
@@ -145,7 +134,7 @@ impl Builder<'_> {
     }
 
     /// `<!x>` / `<?x>`: data up to the next `>`.
-    fn bogus_comment(&mut self, prefix: usize) -> PResult<()> {
+    pub(super) fn bogus_comment(&mut self, prefix: usize) -> PResult<()> {
         let start = self.pos;
         let Some(close) = self.find(start + prefix, self.bytes.len(), b">") else {
             return error(DiagnosticKind::UnterminatedComment, span(start, start + prefix));
@@ -156,7 +145,7 @@ impl Builder<'_> {
         Ok(())
     }
 
-    fn doctype(&mut self) -> PResult<()> {
+    pub(super) fn doctype(&mut self) -> PResult<()> {
         let start = self.pos;
         let value_from = start + 9;
         let Some(close) = self.find(value_from, self.bytes.len(), b">") else {

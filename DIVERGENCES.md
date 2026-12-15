@@ -496,7 +496,7 @@ Svelte's tags hold no markup, so a division read as a regular expression there r
 Telling a block from an object as acorn's tokenizer does would misjudge a function's, a class's or a type's `}` without the grammar
 (`{async function() {} / <C/>}`, `{x as keyof {a: 1} / <C/>}`), reading the division after it as a regular expression,
 which runs to the next `/` and so takes the markup's (`<C/>`): another tree, not an error;
-a parser-level reader (the NOTE in `src/parser/astro.rs`) would read them all.
+a parser-level reader (the NOTE in `src/parser/astro/mod.rs`) would read them all.
 `decided by: 3, cost`
 `fixture: astro/lexer-gaps.astro`, `fixture: astro/lexer-gaps-type.astro`, `fixture: astro/lexer-gaps-keyword.astro`, `fixture: svelte/lexer-gaps.svelte`
 

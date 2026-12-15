@@ -6,7 +6,7 @@
 //! What it sees in no bracket ([`Lexed`]) is where Svelte's tags split their parts (`{#each xs as x}`).
 //!
 //! NOTE: The lexer approximates what a parser decides from its grammar (whether an operand comes next, type arguments),
-//! and the differential keeps the two in step (`astro.rs` names the API that would share them).
+//! and the differential keeps the two in step (`astro/mod.rs` names the API that would share them).
 //!
 //! Pure functions over the source's bytes, for any host that holds JS in braces (markup reaches the host through [`lex`]'s hook).
 
