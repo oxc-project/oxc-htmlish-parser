@@ -2,7 +2,7 @@
 source: crates/oxc_htmlish_parser/tests/ast.rs
 ---
 Root sfc=true
-  Element [1..9] "template" Html end_tag=[578..589] "</template>"
+  Element [1..9] "template" Html root_block end_tag=[578..589] "</template>"
     Text [10..13] "\n  " (nl|nl)
     Element [14..16] "li" Html self_closing no_end_tag span_end=35
       @[17..22] "v-for" =" [24..31] "x in xs" vue name="for" for=("x" Some("x") None None in "xs")

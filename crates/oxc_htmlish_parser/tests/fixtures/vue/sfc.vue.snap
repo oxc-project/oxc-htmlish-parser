@@ -2,7 +2,7 @@
 source: crates/oxc_htmlish_parser/tests/ast.rs
 ---
 Root sfc=true
-  Element [1..9] "template" Html end_tag=[62..73] "</template>"
+  Element [1..9] "template" Html root_block end_tag=[62..73] "</template>"
     Text [10..13] "\n  " (nl|nl)
     Element [14..17] "div" Html end_tag=[55..61] "</div>"
       @[18..24] ":class" =" [26..27] "a" vue name=":" arg="class"
@@ -10,25 +10,25 @@ Root sfc=true
       Interpolation expression=[48..53] " msg "
     Text [61..62] "\n" (nl|nl)
   Text [73..75] "\n\n" (nl|nl)
-  Element [76..82] "script" Html raw end_tag=[145..154] "</script>"
+  Element [76..82] "script" Html raw root_block end_tag=[145..154] "</script>"
     @[83..88] "setup"
     @[89..93] "lang" =" [95..97] "ts"
     Text [99..145] "\nconst a = \"<div>\";\nconst b = \"<!--<script>\";\n" (nl|nl) content=[100..144] "const a = \"<div>\";\nconst b = \"<!--<script>\";"
   Text [154..156] "\n\n" (nl|nl)
-  Element [157..162] "style" Html raw end_tag=[182..190] "</style>"
+  Element [157..162] "style" Html raw root_block end_tag=[182..190] "</style>"
     @[163..169] "scoped"
     Text [170..182] "\n.a > .b {}\n" (nl|nl) content=[171..181] ".a > .b {}"
   Text [190..192] "\n\n" (nl|nl)
-  Element [193..197] "docs" Html raw end_tag=[211..218] "</docs>"
+  Element [193..197] "docs" Html raw root_block end_tag=[211..218] "</docs>"
     Text [198..211] "\n# Title <b>\n" (nl|nl) content=[199..210] "# Title <b>"
   Text [218..219] "\n" (nl|nl)
-  Element [220..228] "template" Html raw end_tag=[253..264] "</template>"
+  Element [220..228] "template" Html raw root_block end_tag=[253..264] "</template>"
     @[229..233] "lang" =" [235..238] "pug"
     Text [240..253] "\ndiv {{ x }}\n" (nl|nl) content=[241..252] "div {{ x }}"
   Text [264..265] "\n" (nl|nl)
-  Element [266..272] "Script" Html raw end_tag=[276..285] "</Script>"
+  Element [266..272] "Script" Html raw root_block end_tag=[276..285] "</Script>"
     Text [273..276] "raw" (-|-) content=[273..276] "raw"
   Text [285..286] "\n" (nl|nl)
-  Element [287..290] "img" Html void no_end_tag span_end=299
+  Element [287..290] "img" Html void root_block no_end_tag span_end=299
     @[291..294] "src" =" [296..297] "x"
   Text [299..300] "\n" (nl|nl)

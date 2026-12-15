@@ -2,13 +2,14 @@
 //! links are consistent (`next` chains end at `last_child`);
 //! siblings are ordered and disjoint, inside their parent, and so are attributes inside the start tag;
 //! an attribute holds its name, then its value; a directive's parts are in the name, in order, and `v-for`'s in the value;
-//! a block's parameters are in its start, in order, and their parts in each; a microsyntax's parts are in the value.
+//! a block's parameters are in its start, in order, and their parts in each; a microsyntax's parts are in the value;
+//! a Svelte tag's parts are in its braces, and a value's `{}` in the value, in order.
 
 use oxc_htmlish_parser::{
     Span,
     ast::{
         AngularAttribute, AngularBlockParameterKind, AngularTemplateBinding, AstroExpressionKind,
-        AttributeKind, NodeId, NodeKind, Root,
+        AttributeKind, NodeId, NodeKind, Quote, Root, SvelteBranchKind, SvelteTagKind,
     },
 };
 
@@ -83,6 +84,43 @@ pub fn check(root: &Root<'_>, id: NodeId) -> Result<(), String> {
                         }
                         vec![kind.target(name)]
                     }
+                    AttributeKind::SvelteBraced(braced) => vec![braced.code],
+                    AttributeKind::Svelte(svelte) => {
+                        // Each `{}` in the value, in order, its code inside its braces
+                        let delimited = match attribute.value {
+                            Some(v) if v.quote == Quote::Brace => {
+                                Span::new(v.span.start - 1, v.span.end + 1)
+                            }
+                            _ => value,
+                        };
+                        let bounds = svelte.expressions.iter().flat_map(|e| {
+                            [
+                                e.span.start,
+                                e.span.start + 1,
+                                e.code.start,
+                                e.code.end,
+                                e.span.end - 1,
+                                e.span.end,
+                            ]
+                        });
+                        if !std::iter::once(delimited.start)
+                            .chain(bounds)
+                            .chain([delimited.end])
+                            .is_sorted()
+                        {
+                            return Err(format!(
+                                "expressions {:?} in {value:?}",
+                                svelte.expressions
+                            ));
+                        }
+                        svelte
+                            .directive
+                            .iter()
+                            .flat_map(|d| {
+                                std::iter::once(d.name).chain(d.modifiers.iter().copied())
+                            })
+                            .collect()
+                    }
                     AttributeKind::Vue(directive) => {
                         if let Some(v_for) = &directive.for_expression {
                             let aliases =
@@ -155,6 +193,62 @@ pub fn check(root: &Root<'_>, id: NodeId) -> Result<(), String> {
             Span::new(b.open.end, b.close.map_or(parent.span.end, |c| c.start))
         }
         NodeKind::AngularIcuCase(c) => Span::new(c.open + 1, parent.span.end - 1),
+        NodeKind::SvelteTag(tag) => {
+            let parts = match tag.kind {
+                SvelteTagKind::Const { pattern, value } => vec![pattern, value],
+                _ => vec![],
+            };
+            let bounds = parts.iter().flat_map(|part| [part.start, part.end]);
+            let bounds = [parent.span.start + 1, tag.code.start]
+                .into_iter()
+                .chain(bounds)
+                .chain([tag.code.end, parent.span.end - 1]);
+            if !bounds.is_sorted() {
+                return Err(format!("tag {tag:?} in {:?}", parent.span));
+            }
+            Span::empty(parent.span.end)
+        }
+        // Its branches, from its start up to its closing tag, which ends it
+        NodeKind::SvelteBlock(b) => {
+            let branches =
+                root.children(id).all(|(_, n)| matches!(n.kind, NodeKind::SvelteBranch(_)));
+            let first = root.children(id).next().map(|(_, n)| n.span.start);
+            if !branches || first != Some(parent.span.start) || b.close.end != parent.span.end {
+                return Err(format!("block {b:?} in {:?}", parent.span));
+            }
+            Span::new(parent.span.start, b.close.start)
+        }
+        NodeKind::SvelteBranch(b) => {
+            let parts: Vec<Span> = match b.kind {
+                SvelteBranchKind::If { test } | SvelteBranchKind::ElseIf { test } => vec![test],
+                SvelteBranchKind::Else => vec![],
+                SvelteBranchKind::Each(each) => {
+                    [Some(each.expression), each.pattern, each.index, each.key]
+                        .into_iter()
+                        .flatten()
+                        .collect()
+                }
+                SvelteBranchKind::Await { expression, branch } => {
+                    std::iter::once(expression).chain(branch.and_then(|b| b.pattern)).collect()
+                }
+                SvelteBranchKind::Then { pattern } | SvelteBranchKind::Catch { pattern } => {
+                    pattern.into_iter().collect()
+                }
+                SvelteBranchKind::Key { expression } => vec![expression],
+                SvelteBranchKind::Snippet { name, type_parameters, parameters } => {
+                    std::iter::once(name).chain(type_parameters).chain([parameters]).collect()
+                }
+            };
+            let bounds = parts.iter().flat_map(|part| [part.start, part.end]);
+            let bounds = [parent.span.start, b.open.start]
+                .into_iter()
+                .chain(bounds)
+                .chain([b.open.end, parent.span.end]);
+            if !bounds.is_sorted() {
+                return Err(format!("branch {b:?} in {:?}", parent.span));
+            }
+            Span::new(b.open.end, parent.span.end)
+        }
         NodeKind::AstroExpression(e) => {
             let chunks = root.children(id).count();
             if !(parent.span.start <= e.code.start && e.code.end <= parent.span.end)

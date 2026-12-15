@@ -18,6 +18,15 @@ impl Diagnostic {
     pub(crate) fn new(kind: DiagnosticKind, span: Span) -> Self {
         Self { kind, span }
     }
+
+    /// Its span inside `source` on characters' boundaries, which [`Span::slice`] takes:
+    /// a span the parser points one byte past the end or into a character with (at the end, `é`) covers what is there.
+    pub(crate) fn within(mut self, source: &str) -> Self {
+        let end = source.ceil_char_boundary((self.span.end as usize).min(source.len()));
+        let start = source.floor_char_boundary((self.span.start as usize).min(end));
+        self.span = crate::span::span(start, end);
+        self
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,19 +54,28 @@ pub enum DiagnosticKind {
     IncompleteBlock,
     /// Angular: a `}` with no open block to close,
     /// or one that would close an element whose end tag cannot be omitted.
+    /// Svelte: a `{/…}` or `{:…}` the innermost open block does not take (an element is open, another block's).
     UnexpectedBlockClose,
-    /// Angular: a block without its `}`.
+    /// Angular: a block without its `}`; Svelte: a block without its `{/…}`.
     UnclosedBlock,
     /// Angular: `@let` not followed by whitespace, a name, `=`, and a value up to `;`.
     IncompleteLet,
     /// Angular: an ICU expression without its `,`s, a case without its `{`, or either without its `}`.
     InvalidIcu,
-    /// Astro: an element without its end tag (`<p>a`), which its compiler reports.
+    /// Astro and Svelte: an element without its end tag (`<p>a`), which their compilers report.
     UnclosedElement,
-    /// Astro: an expression's `{` without its `}`, or a template literal value's backtick without its own.
+    /// Astro and Svelte: an expression's `{` without its `}`, or an Astro template literal value's backtick without its own.
     UnterminatedExpression,
     /// Astro: a `}` in an expression's markup that closes no expression (`{a && <p>x}`).
     UnexpectedBrace,
+    /// Svelte: a `<` no name its compiler reads follows (`a < b`, `<1>`, `<?xml?>`).
+    InvalidTagName,
+    /// Svelte: a tag (`{…}`) its compiler reports: an unknown `{@…}` or `{#…}`, one without its whitespace or parts,
+    /// an empty expression, a declaration it does not read (`{var a}`, two statements), a branch where none goes.
+    InvalidTag,
+    /// Svelte: an attribute its compiler reports: an empty shorthand or unquoted value, a directive without a name,
+    /// or with text in its value (`on:click="f"`).
+    InvalidAttribute,
 }
 
 impl Display for Diagnostic {
@@ -83,6 +101,9 @@ impl Display for Diagnostic {
             DiagnosticKind::UnclosedElement => "element without its end tag",
             DiagnosticKind::UnterminatedExpression => "unterminated expression",
             DiagnosticKind::UnexpectedBrace => "unexpected `}`",
+            DiagnosticKind::InvalidTagName => "invalid tag name",
+            DiagnosticKind::InvalidTag => "invalid tag",
+            DiagnosticKind::InvalidAttribute => "invalid attribute",
         };
         write!(f, "{message} at {}..{}", self.span.start, self.span.end)
     }

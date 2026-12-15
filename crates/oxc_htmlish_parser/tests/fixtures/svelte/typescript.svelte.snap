@@ -1,0 +1,28 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root typescript=true
+  Element [1..7] "script" Html raw root_block end_tag=[45..54] "</script>"
+    @[8..12] "lang" =" [14..16] "ts"
+    @[18..27] "data-lang" =" [29..29] ""
+    Text [31..45] "\n  let x = 1;\n" (nl|nl) content=[34..44] "let x = 1;"
+  Text [54..55] "\n" (nl|nl)
+  SvelteTag Const pattern=[63..85] "m: Map<string, number>" value=[88..89] "x" code=[57..89] "const m: Map<string, number> = x"
+  Text [90..91] "\n" (nl|nl)
+  SvelteTag Const pattern=[99..100] "n" value=[103..130] "x as Record<string, number>" code=[93..130] "const n = x as Record<string, number>"
+  Text [131..132] "\n" (nl|nl)
+  SvelteTag Const pattern=[140..141] "f" value=[144..159] "<T,>(a: T) => a" code=[134..159] "const f = <T,>(a: T) => a"
+  Text [160..161] "\n" (nl|nl)
+  SvelteTag Const pattern=[169..201] "cells:Record<string,typeof item>" value=[202..214] "{value:item}" code=[163..214] "const cells:Record<string,typeof item>={value:item}"
+  Text [215..216] "\n" (nl|nl)
+  SvelteTag Const pattern=[224..231] "g: A<B>" value=[233..234] "x" code=[218..234] "const g: A<B>= x"
+  Text [235..236] "\n" (nl|nl)
+  SvelteBlock each [236..266] "{#each xs as x: -1 (x)}{/each}" close=[259..266] "{/each}"
+    SvelteBranch Each expression=[243..245] "xs" pattern=[249..254] "x: -1" index=- key=[256..257] "x" open=[236..259] "{#each xs as x: -1 (x)}"
+  Text [266..267] "\n" (nl|nl)
+  SvelteBlock each [267..299] "{#each xs as x: T (x.id)}{/each}" close=[292..299] "{/each}"
+    SvelteBranch Each expression=[274..276] "xs" pattern=[280..284] "x: T" index=- key=[286..290] "x.id" open=[267..292] "{#each xs as x: T (x.id)}"
+  Text [299..300] "\n" (nl|nl)
+  SvelteBlock snippet [300..335] "{#snippet row< T >(a: T)}{/snippet}" close=[325..335] "{/snippet}"
+    SvelteBranch Snippet name=[310..313] "row" type_parameters=[315..316] "T" parameters=[319..323] "a: T" open=[300..325] "{#snippet row< T >(a: T)}"
+  Text [335..336] "\n" (nl|nl)

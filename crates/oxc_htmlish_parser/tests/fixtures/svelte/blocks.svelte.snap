@@ -1,0 +1,85 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root typescript=false
+  SvelteBlock if [0..46] "{#if a}\n  x\n{:else if b}\n  y\n{:else}\n  z\n{/if}" close=[41..46] "{/if}"
+    SvelteBranch If test=[5..6] "a" open=[0..7] "{#if a}"
+      Text [7..12] "\n  x\n" (nl|nl) content=[10..11] "x"
+    SvelteBranch ElseIf test=[22..23] "b" open=[12..24] "{:else if b}"
+      Text [24..29] "\n  y\n" (nl|nl) content=[27..28] "y"
+    SvelteBranch Else open=[29..36] "{:else}"
+      Text [36..41] "\n  z\n" (nl|nl) content=[39..40] "z"
+  Text [46..47] "\n" (nl|nl)
+  SvelteBlock each [47..122] "{#each items as item, i (item.id)}\n  <li>{item}</li>\n{:else}\n  none\n{/each}" close=[115..122] "{/each}"
+    SvelteBranch Each expression=[54..59] "items" pattern=[63..67] "item" index=[69..70] "i" key=[72..79] "item.id" open=[47..81] "{#each items as item, i (item.id)}"
+      Text [81..84] "\n  " (nl|nl)
+      Element [85..87] "li" Html end_tag=[94..99] "</li>"
+        SvelteTag Expression code=[89..93] "item"
+      Text [99..100] "\n" (nl|nl)
+    SvelteBranch Else open=[100..107] "{:else}"
+      Text [107..115] "\n  none\n" (nl|nl) content=[110..114] "none"
+  Text [122..123] "\n" (nl|nl)
+  SvelteBlock each [123..153] "{#each xs as { y = z }}{/each}" close=[146..153] "{/each}"
+    SvelteBranch Each expression=[130..132] "xs" pattern=[136..145] "{ y = z }" index=- key=- open=[123..146] "{#each xs as { y = z }}"
+  Text [153..154] "\n" (nl|nl)
+  SvelteBlock each [154..189] "{#each xs as T[] as x: T, i}{/each}" close=[182..189] "{/each}"
+    SvelteBranch Each expression=[161..170] "xs as T[]" pattern=[174..178] "x: T" index=[180..181] "i" key=- open=[154..182] "{#each xs as T[] as x: T, i}"
+  Text [189..190] "\n" (nl|nl)
+  SvelteBlock each [190..236] "{#each Array.from({ length: 3 }), i}{i}{/each}" close=[229..236] "{/each}"
+    SvelteBranch Each expression=[197..222] "Array.from({ length: 3 })" pattern=- index=[224..225] "i" key=- open=[190..226] "{#each Array.from({ length: 3 }), i}"
+      SvelteTag Expression code=[227..228] "i"
+  Text [236..237] "\n" (nl|nl)
+  SvelteBlock each [237..254] "{#each xs}{/each}" close=[247..254] "{/each}"
+    SvelteBranch Each expression=[244..246] "xs" pattern=- index=- key=- open=[237..247] "{#each xs}"
+  Text [254..255] "\n" (nl|nl)
+  SvelteBlock await [255..317] "{#await p}\n  pending\n{:then v}\n  {v}\n{:catch e}\n  {e}\n{/await}" close=[309..317] "{/await}"
+    SvelteBranch Await expression=[263..264] "p" open=[255..265] "{#await p}"
+      Text [265..276] "\n  pending\n" (nl|nl) content=[268..275] "pending"
+    SvelteBranch Then pattern=[283..284] "v" open=[276..285] "{:then v}"
+      Text [285..288] "\n  " (nl|nl)
+      SvelteTag Expression code=[289..290] "v"
+      Text [291..292] "\n" (nl|nl)
+    SvelteBranch Catch pattern=[300..301] "e" open=[292..302] "{:catch e}"
+      Text [302..305] "\n  " (nl|nl)
+      SvelteTag Expression code=[306..307] "e"
+      Text [308..309] "\n" (nl|nl)
+  Text [317..318] "\n" (nl|nl)
+  SvelteBlock await [318..353] "{#await p then { a, b }}{a}{/await}" close=[345..353] "{/await}"
+    SvelteBranch Await expression=[326..327] "p" then pattern=[333..341] "{ a, b }" open=[318..342] "{#await p then { a, b }}"
+      SvelteTag Expression code=[343..344] "a"
+  Text [353..354] "\n" (nl|nl)
+  SvelteBlock await [354..386] "{#await a.then(b) catch}{/await}" close=[378..386] "{/await}"
+    SvelteBranch Await expression=[362..371] "a.then(b)" catch pattern=- open=[354..378] "{#await a.then(b) catch}"
+  Text [386..387] "\n" (nl|nl)
+  SvelteBlock key [387..404] "{#key k}{k}{/key}" close=[398..404] "{/key}"
+    SvelteBranch Key expression=[393..394] "k" open=[387..395] "{#key k}"
+      SvelteTag Expression code=[396..397] "k"
+  Text [404..405] "\n" (nl|nl)
+  SvelteBlock snippet [405..473] "{#snippet row<T extends () => void>(item: T, i = \")}{item}{/snippet}" close=[463..473] "{/snippet}"
+    SvelteBranch Snippet name=[415..418] "row" type_parameters=[419..439] "T extends () => void" parameters=[441..455] "item: T, i = \"" open=[405..457] "{#snippet row<T extends () => void>(item: T, i = \")}"
+      SvelteTag Expression code=[458..462] "item"
+  Text [473..474] "\n" (nl|nl)
+  SvelteBlock if [474..500] "{ #if a}{:else\nif b}{/if }" close=[494..500] "{/if }"
+    SvelteBranch If test=[480..481] "a" open=[474..482] "{ #if a}"
+    SvelteBranch ElseIf test=[492..493] "b" open=[482..494] "{:else\nif b}"
+  Text [500..501] "\n" (nl|nl)
+  SvelteBlock each [501..531] "{#each xs/as [a, b], i}{/each}" close=[524..531] "{/each}"
+    SvelteBranch Each expression=[508..520] "xs/as [a, b]" pattern=- index=[522..523] "i" key=- open=[501..524] "{#each xs/as [a, b], i}"
+  Text [531..532] "\n" (nl|nl)
+  SvelteBlock each [532..555] "{#each xs as as}{/each}" close=[548..555] "{/each}"
+    SvelteBranch Each expression=[539..541] "xs" pattern=[545..547] "as" index=- key=- open=[532..548] "{#each xs as as}"
+  Text [555..556] "\n" (nl|nl)
+  SvelteBlock await [556..595] "{#await c ? then : d then r}{r}{/await}" close=[587..595] "{/await}"
+    SvelteBranch Await expression=[564..576] "c ? then : d" then pattern=[582..583] "r" open=[556..584] "{#await c ? then : d then r}"
+      SvelteTag Expression code=[585..586] "r"
+  Text [595..596] "\n" (nl|nl)
+  SvelteBlock each [596..625] "{#each xs as T[] as x}{/each}" close=[618..625] "{/each}"
+    SvelteBranch Each expression=[603..612] "xs as T[]" pattern=[616..617] "x" index=- key=- open=[596..618] "{#each xs as T[] as x}"
+  Text [625..626] "\n" (nl|nl)
+  SvelteBlock await [626..668] "{#await p as Promise<T> then v}{v}{/await}" close=[660..668] "{/await}"
+    SvelteBranch Await expression=[634..649] "p as Promise<T>" then pattern=[655..656] "v" open=[626..657] "{#await p as Promise<T> then v}"
+      SvelteTag Expression code=[658..659] "v"
+  Text [668..669] "\n" (nl|nl)
+  SvelteBlock each [669..703] "{#each xs as Array<T> as x}{/each}" close=[696..703] "{/each}"
+    SvelteBranch Each expression=[676..690] "xs as Array<T>" pattern=[694..695] "x" index=- key=- open=[669..696] "{#each xs as Array<T> as x}"
+  Text [703..704] "\n" (nl|nl)

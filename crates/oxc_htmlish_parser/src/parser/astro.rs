@@ -3,10 +3,8 @@
 //! - The frontmatter, found as its compiler finds it (`scan_astro_frontmatter` of withastro/oxc's `astro/parse.rs`):
 //!   the first `---` before any `<`, `{` or `}` opens it, wherever it is on its line,
 //!   and the first `---` outside a string, a template literal, a comment and a regular expression closes it.
-//! - An expression's end, and its markup chunks, found by a JS lexer:
-//!   strings, template literals, comments, regular expressions and brackets, and whether an operand comes next,
-//!   which tells a regular expression from a division and markup from a comparison, as its compiler's parser tells them;
-//!   a `)` closing a statement's head is followed by one ([`Open::Head`]).
+//! - An expression's end, and its markup chunks, found by the JS lexer (`js.rs`),
+//!   which tells markup from a comparison as its compiler's parser tells them.
 //!
 //! NOTE: The lexer approximates what the compiler's `oxc_parser` decides from its grammar
 //! (whether an operand comes next, type arguments), and the differential keeps the two in step.
@@ -17,8 +15,6 @@
 //!   (none yet: a follow-up on the first).
 //!
 //! It is taken only for a reported misread that needs the grammar (AGENTS.md#scope).
-
-use memchr::{memchr3, memchr3_iter};
 
 use super::*;
 
@@ -82,7 +78,8 @@ impl Builder<'_> {
             let end = self.chunk(id, first, Chunk::Markup)?;
             (self.skip_ws(end), false)
         } else {
-            self.js(id, open)?
+            let lexed = self.js(open + 1, open, Some(id))?;
+            (lexed.end, lexed.comma.is_some())
         };
         let backtick = self.bytes[open] == b'`';
         // Comments before the `...` too, as Astro's compiler reads them (`{/* c */ ...a}`): they stay between the `{` and the code
@@ -105,250 +102,6 @@ impl Builder<'_> {
         node.kind = NodeKind::AstroExpression(AstroExpression { code, kind, spread });
         node.span = span(open, close + 1);
         Ok((id, close, spread))
-    }
-
-    /// Lexes JS from `open`, a `{` or a template literal's backtick, up to its closing delimiter, and returns where that is
-    /// and whether a `,` is in no bracket there ([`AstroExpressionKind::Code`]); each chunk becomes a child of `expression`.
-    fn js(&mut self, expression: NodeId, open: usize) -> PResult<(usize, bool)> {
-        let template = self.bytes[open] == b'`';
-        let unterminated = || error(DiagnosticKind::UnterminatedExpression, span(open, open + 1));
-        let bytes = self.bytes;
-        let mut stack: Vec<Open> = if template { vec![Open::Template] } else { vec![] };
-        let mut top_level_comma = false;
-        let mut operand = true;
-        let mut last = Last::Other;
-        let mut i = open + 1;
-        loop {
-            if stack.last() == Some(&Open::Template) {
-                // A `\\` escapes the last byte, if any
-                let Some(k) = bytes.get(i..).and_then(|rest| memchr3(b'`', b'\\', b'$', rest))
-                else {
-                    return unterminated();
-                };
-                i += k;
-                match bytes[i] {
-                    b'\\' => i += 2,
-                    b'`' => {
-                        stack.pop();
-                        if template && stack.is_empty() {
-                            return Ok((i, false));
-                        }
-                        operand = false;
-                        i += 1;
-                    }
-                    _ if bytes.get(i + 1) == Some(&b'{') => {
-                        stack.push(Open::Substitution);
-                        operand = true;
-                        i += 2;
-                    }
-                    _ => i += 1,
-                }
-                continue;
-            }
-            let Some(&b) = bytes.get(i) else { return unterminated() };
-            if b == b'/'
-                && let Some(end) = self.comment_end(i)
-            {
-                i = end;
-                continue;
-            }
-            let next = bytes.get(i + 1).copied();
-            let mut now = Last::Other;
-            match b {
-                b'}' => {
-                    operand = false;
-                    let brace =
-                        stack.iter().rposition(|it| matches!(it, Open::Brace | Open::Substitution));
-                    let Some(at) = brace else { return Ok((i, top_level_comma)) };
-                    stack.truncate(at);
-                    i += 1;
-                }
-                b'{' => {
-                    stack.push(Open::Brace);
-                    operand = true;
-                    i += 1;
-                }
-                b'\'' | b'"' => {
-                    i += 1;
-                    loop {
-                        match bytes.get(i) {
-                            // A line break ends it unclosed, which no expression parses
-                            None | Some(b'\n' | b'\r') => return unterminated(),
-                            // A line continuation's CRLF is one
-                            Some(b'\\') if bytes[i + 1..].starts_with(b"\r\n") => i += 3,
-                            Some(b'\\') => i += 2,
-                            Some(&c) if c == b => break,
-                            _ => i += 1,
-                        }
-                    }
-                    i += 1;
-                    operand = false;
-                }
-                b'`' => {
-                    stack.push(Open::Template);
-                    i += 1;
-                }
-                b'/' if operand && last != Last::Angle => {
-                    let Some(end) = regex_end(bytes, i) else { return unterminated() };
-                    i = end;
-                    operand = false;
-                }
-                // A shift, JSX's `< p` aside (`1<<n`)
-                b'<' if next == Some(b'<') => {
-                    operand = true;
-                    i += 2;
-                }
-                b'<' if operand && self.chunk_name(i).is_some() => {
-                    i = self.chunk(expression, i, Chunk::Js)?;
-                    operand = false;
-                }
-                b'(' | b'[' => {
-                    stack.push(if b == b'(' && last == Last::Head {
-                        Open::Head
-                    } else {
-                        Open::Group
-                    });
-                    operand = true;
-                    i += 1;
-                }
-                b')' | b']' => {
-                    operand = false;
-                    // A statement's head (`if (a)`), which a statement follows
-                    if matches!(stack.last(), Some(Open::Head | Open::Group)) {
-                        operand = stack.pop() == Some(Open::Head);
-                    }
-                    i += 1;
-                }
-                b',' => {
-                    top_level_comma |= stack.is_empty();
-                    operand = true;
-                    i += 1;
-                }
-                // TypeScript's non-null assertion (`a!`)
-                b'!' if !operand && next != Some(b'=') => i += 1,
-                b'+' | b'-' if next == Some(b) => {
-                    // Postfix, more often than not
-                    operand = false;
-                    i += 2;
-                }
-                // A spread, which no property name follows
-                b'.' if bytes[i..].starts_with(b"...") => {
-                    operand = true;
-                    i += 3;
-                }
-                b'.' | b'#' => {
-                    now = Last::Name;
-                    operand = true;
-                    i += 1;
-                }
-                // Before identifiers, which take any other non-ASCII byte
-                b if b.is_ascii_whitespace()
-                    || b == 0x0B
-                    || (b >= 0x80 && self.js_ws_len(i) > 0) =>
-                {
-                    now = last;
-                    i = self.skip_js_ws(i);
-                }
-                b if is_js_identifier_part(b) => {
-                    let start = i;
-                    i = self.skip_js_word(i);
-                    // A number's `.` and fraction (`1.`, `1.5`)
-                    if b.is_ascii_digit()
-                        && bytes.get(i) == Some(&b'.')
-                        && bytes.get(i + 1) != Some(&b'.')
-                    {
-                        i = self.skip_js_word(i + 1);
-                    }
-                    let word = &bytes[start..i];
-                    let name = last == Last::Name;
-                    // `of` names a variable but after a binding in a `for`'s head (`for (x of`, not `for (of /`)
-                    let of = word == b"of" && !operand && stack.last() == Some(&Open::Head);
-                    operand = !name && (before_operand(word) || of);
-                    now = match word {
-                        _ if name => Last::Other,
-                        b"if" | b"while" | b"for" | b"with" => Last::Head,
-                        // `for await (`
-                        b"await" if last == Last::Head => Last::Head,
-                        _ => Last::Other,
-                    };
-                }
-                // An arrow's `>` aside ([`Last::Angle`])
-                b'>' if bytes[i - 1] != b'=' => {
-                    now = Last::Angle;
-                    operand = true;
-                    i += 1;
-                }
-                _ => {
-                    operand = true;
-                    i += 1;
-                }
-            }
-            last = now;
-        }
-    }
-
-    /// Where the JS comment at `at` ends, the source's end for an unclosed `/*`; `None` for no comment.
-    /// A `//` one ends at a JS line terminator: LF, CR, U+2028 or U+2029.
-    pub(super) fn comment_end(&self, at: usize) -> Option<usize> {
-        let len = self.bytes.len();
-        match self.bytes.get(at..at + 2)? {
-            b"//" => Some(
-                memchr3_iter(b'\n', b'\r', 0xE2, &self.bytes[at + 2..])
-                    .map(|k| at + 2 + k)
-                    .find(|&p| {
-                        self.bytes[p] != 0xE2
-                            || matches!(self.bytes.get(p + 1..p + 3), Some([0x80, 0xA8 | 0xA9]))
-                    })
-                    .unwrap_or(len),
-            ),
-            b"/*" => Some(self.find(at + 2, len, b"*/").map_or(len, |end| end + 2)),
-            _ => None,
-        }
-    }
-
-    /// The length of the JS whitespace at `at`, 0 for none:
-    /// ASCII whitespace, VT, BOM, the Unicode spaces and line separators, as Astro's compiler reads them between JSX's tokens and JS's.
-    pub(super) fn js_ws_len(&self, at: usize) -> usize {
-        match self.bytes.get(at..).unwrap_or_default() {
-            [b, ..] if b.is_ascii_whitespace() || *b == 0x0B => 1,
-            [0xC2, 0xA0, ..] => 2,
-            [0xE1, 0x9A, 0x80, ..]
-            | [0xE2, 0x80, 0x80..=0x8A | 0xA8 | 0xA9 | 0xAF, ..]
-            | [0xE2, 0x81, 0x9F, ..]
-            | [0xE3, 0x80, 0x80, ..]
-            | [0xEF, 0xBB, 0xBF, ..] => 3,
-            _ => 0,
-        }
-    }
-
-    pub(super) fn skip_js_ws(&self, mut at: usize) -> usize {
-        while let n @ 1.. = self.js_ws_len(at) {
-            at += n;
-        }
-        at
-    }
-
-    /// Past the identifier's or number's bytes at `at`, up to JS whitespace (`for\u{a0}(` is `for`).
-    fn skip_js_word(&self, mut at: usize) -> usize {
-        while self
-            .bytes
-            .get(at)
-            .is_some_and(|&b| is_js_identifier_part(b) && (b < 0x80 || self.js_ws_len(at) == 0))
-        {
-            at += 1;
-        }
-        at
-    }
-
-    /// Past the whitespace and JS comments at `at`.
-    pub(super) fn skip_js_trivia(&self, mut at: usize) -> usize {
-        loop {
-            at = self.skip_js_ws(at);
-            match self.comment_end(at) {
-                Some(end) => at = end,
-                None => return at,
-            }
-        }
     }
 
     /// Where the type arguments at `at` (`<`) end, past their `>`: angle brackets nested,
@@ -390,7 +143,7 @@ impl Builder<'_> {
     /// Where the name starts when `<` at `at` starts markup where an operand goes: a name (one JS starts an identifier with,
     /// as its compiler reads it, `<日本>` too), a fragment, whitespace and JS comments before either (`< p>`, as JSX reads it),
     /// or a comment; not type parameters (`<T,>`, `<T extends U>`).
-    fn chunk_name(&self, at: usize) -> Option<usize> {
+    pub(super) fn chunk_name(&self, at: usize) -> Option<usize> {
         let bytes = self.bytes;
         if bytes.get(at) != Some(&b'<') {
             return None;
@@ -413,7 +166,7 @@ impl Builder<'_> {
     }
 
     /// The chunk at `start` (at a `<`) as a child of `expression`, read up to where `end` says it ends, which is returned.
-    fn chunk(&mut self, expression: NodeId, start: usize, end: Chunk) -> PResult<usize> {
+    pub(super) fn chunk(&mut self, expression: NodeId, start: usize, end: Chunk) -> PResult<usize> {
         let id = self.push_under(expression, NodeKind::AstroChunk, span(start, start));
         let mut sub = self.sub(id, start, self.bytes.len());
         let read = sub.run_chunk(start, end);
@@ -468,77 +221,6 @@ impl Builder<'_> {
             None => error(DiagnosticKind::UnterminatedExpression, span(start, start + 1)),
         }
     }
-}
-
-/// What is open in an expression's JS: a bracket, or a template literal's text or substitution.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Open {
-    /// A statement's head's `(` (`if (`, `while (`, `for (`, `with (`): an operand follows its `)`.
-    Head,
-    /// Any other `(`, or a `[`.
-    Group,
-    /// A `{`, whose `}` no operand follows: a block's, which a regular expression may follow, is read as an object's
-    /// (DIVERGENCES.md#what-the-js-lexer-cannot-tell).
-    Brace,
-    /// A template literal's text.
-    Template,
-    /// A template literal's `${`.
-    Substitution,
-}
-
-/// What the last token tells about a word or a `(` after it.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Last {
-    /// `if`, `while`, `for`, `with` or `for await`: a `(` opens its head.
-    Head,
-    /// `.` or `#`: a property's name follows, no keyword (`a.if`, `#if`).
-    Name,
-    /// A `>` but an arrow's: a comparison's, which an operand follows (`a > <b/>`), or a type's closing one, which a division does (`x as A<B> / 2`).
-    /// A `/` after it is a division: a regular expression it would misjudge runs past what ends the expression (AGENTS.md#scope).
-    Angle,
-    Other,
-}
-
-/// A keyword an operand follows: a `/` after one starts a regular expression, a `<` markup.
-fn before_operand(word: &[u8]) -> bool {
-    matches!(
-        word,
-        b"in"
-            | b"instanceof"
-            | b"typeof"
-            | b"void"
-            | b"delete"
-            | b"new"
-            | b"return"
-            | b"throw"
-            | b"case"
-            | b"do"
-            | b"else"
-            | b"await"
-            | b"yield"
-    )
-}
-
-/// Where the regular expression at `at` (its `/`) ends, its flags included; `None` when a line break comes first.
-fn regex_end(bytes: &[u8], at: usize) -> Option<usize> {
-    let mut class = false;
-    let mut i = at + 1;
-    loop {
-        match *bytes.get(i)? {
-            b'\n' | b'\r' => return None,
-            b'\\' => i += 1,
-            b'[' => class = true,
-            b']' => class = false,
-            b'/' if !class => break,
-            _ => {}
-        }
-        i += 1;
-    }
-    i += 1;
-    while bytes.get(i).is_some_and(|&b| is_identifier_part(b)) {
-        i += 1;
-    }
-    Some(i)
 }
 
 /// Where the opening and the closing `---` start.

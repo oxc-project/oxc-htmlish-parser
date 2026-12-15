@@ -2,7 +2,7 @@
 source: crates/oxc_htmlish_parser/tests/ast.rs
 ---
 Root sfc=true
-  Element [1..9] "template" Html end_tag=[275..286] "</template>"
+  Element [1..9] "template" Html root_block end_tag=[275..286] "</template>"
     Text [10..13] "\n  " (nl|nl)
     Interpolation expression=[15..20] " a<b "
     Text [22..23] " " (sp|sp)

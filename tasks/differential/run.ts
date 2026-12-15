@@ -4,6 +4,7 @@
 // - vue: @vue/compiler-dom in SFC mode
 // - angular: @angular/compiler, with the options its template compiler parses with, and its readings of blocks and microsyntax
 // - astro: @astrojs/compiler-rs's parse, what it drops read as its error
+// - svelte: svelte/compiler's parse (modern AST)
 //
 // Reduces each input to a structural signature on both sides (ours from `tasks/sig`'s `sig-batch`),
 // and reports where they differ. Failures are a tree mismatch, an error from us on input the oracle accepts,
@@ -17,8 +18,8 @@
 // unquoted values with `/`, `foreignObject`); a mutation may form one, which `mutationQuirks` then exempts.
 //
 // Usage:
-//   node tasks/differential/run.ts <html|vue|angular|astro> [count] [seed]
-//   node tasks/differential/run.ts <html|vue|angular|astro> --files <file>...
+//   node tasks/differential/run.ts <html|vue|angular|astro|svelte> [count] [seed]
+//   node tasks/differential/run.ts <html|vue|angular|astro|svelte> --files <file>...
 import fs from "node:fs";
 import { DIALECTS, matchShape, ours, type Sig, UnknownNode, VOID, withUnknownAsOurs } from "./dialects.ts";
 
@@ -49,7 +50,7 @@ class Rng {
 function soup(rng: Rng, tokens: readonly string[], n: number): string {
   const open: string[] = [];
   let out = "";
-  const close = (name: string) => (name === "}" ? "}" : `</${name}>`);
+  const close = (name: string) => (name === "}" || name.startsWith("{/") ? name : `</${name}>`);
   for (let i = 0; i < n; i++) {
     const token = tokens[rng.int(0, tokens.length - 1)];
     if (token === "CLOSE") {
@@ -60,6 +61,9 @@ function soup(rng: Rng, tokens: readonly string[], n: number): string {
     const name = /^<([a-zA-Z][^\s/>]*)[^<]*?(?<!\/)>$/.exec(token)?.[1];
     if (name && !VOID.has(name.toLowerCase())) open.push(name);
     if (token.endsWith("{") && token.startsWith("@")) open.push("}");
+    // A Svelte block's
+    const block = /^\{\s*#(\w+)/.exec(token)?.[1];
+    if (block) open.push(`{/${block}}`);
     out += token;
   }
   while (open.length > 0 && rng.random() < 0.9) out += close(open.pop()!);

@@ -1,13 +1,14 @@
 // What each reader makes of one input, to decide a difference (AGENTS.md "Deciding a difference"):
 // ours and the dialect's oracle (in the signature `run.ts` compares), the documented shape where they differ,
-// the norm's errors, what browsers build (html), and what Prettier at the pin prints (Astro has no Prettier parser).
+// the norm's errors, what browsers build (html), and what Prettier at the pin prints (Astro and Svelte have none).
 //
 // Usage:
-//   node tasks/differential/probe.ts <html|vue|angular|astro|all> <source>
+//   node tasks/differential/probe.ts <html|vue|angular|astro|svelte|all> <source>
 // `<source>` as a JSON string literal is unescaped (`"<a> </a>"`); `-` reads it from stdin.
 // `all` runs every dialect (step 4's shared reading), the source in `<template>` for Vue unless it is a file already.
 import fs from "node:fs";
 import { transform as transformAstro } from "@astrojs/compiler-rs";
+import { parse as parseSvelte } from "svelte/compiler";
 import { compile as compileVue, parse as parseVue } from "@vue/compiler-dom";
 import { parse as parseDocument, parseFragment } from "parse5";
 import * as prettier from "prettier";
@@ -57,6 +58,14 @@ function normErrors(dialect: string, source: string): string[] {
       console.warn = warn;
     }
     return errors;
+  }
+  if (dialect === "svelte") {
+    try {
+      parseSvelte(source, { modern: true });
+      return [];
+    } catch (e: any) {
+      return [String(e.message).split("\n")[0]];
+    }
   }
   if (dialect === "astro") {
     return transformAstro(source, {}).diagnostics.filter((d: any) => d.severity === "error").map((d: any) => d.text);
@@ -126,7 +135,8 @@ async function probe(dialect: string, source: string) {
     show("browser", browserTree(source));
     if (/<select\b/i.test(source)) show("note", "parse5 8.1.1 lacks WHATWG's customizable <select>: for select, the spec is the norm");
   }
-  if (dialect === "astro") return;
+  // Prettier bundles neither's parser
+  if (dialect === "astro" || dialect === "svelte") return;
   try {
     show("prettier", "\n" + (await prettier.format(source, { parser: dialect, printWidth: 80 })));
   } catch (e: any) {

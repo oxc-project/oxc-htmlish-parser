@@ -1,0 +1,12 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root typescript=false
+  Element [1..2] "p" Html end_tag=[41..45] "</p>"
+    SvelteTag Expression code=[4..35] "(() => { if (a) {} /x}/.test(s)"
+    Text [37..41] ")()}" (-|-) content=[37..41] ")()}"
+  Text [45..46] "\n" (nl|nl)
+  SvelteBlock each [46..98] "{#each (() => { if (a) {} /} as y/ })() as z}{/each}" close=[91..98] "{/each}"
+    SvelteBranch Each expression=[53..80] "(() => { if (a) {} /} as y/" pattern=- index=- key=- open=[46..82] "{#each (() => { if (a) {} /} as y/ }"
+      Text [82..91] ")() as z}" (-|-) content=[82..91] ")() as z}"
+  Text [98..99] "\n" (nl|nl)

@@ -12,8 +12,7 @@
 //! - A type or variant only one dialect has is named with its prefix ([`VueDirective`], [`NodeKind::AngularBlock`]);
 //!   one several share has none ([`Interpolation`], `{{ }}` in Vue and Angular).
 //!
-//! Dialect constructs that are not parsed yet slot in as new [`NodeKind`] / [`AttributeKind`] variants:
-//! Svelte `{expr}` tags and blocks.
+//! A dialect's constructs slot in as [`NodeKind`] / [`AttributeKind`] variants of its own.
 
 use std::num::NonZeroU32;
 
@@ -30,6 +29,9 @@ pub struct Root<'a> {
     /// Vue only: the root elements are SFC blocks.
     /// `false` when the file was read as plain HTML (a root `<html>` or `<!doctype html>`).
     pub sfc: bool,
+    /// Svelte only: a `<script lang="ts">` makes the component's code TypeScript, its template's too
+    /// (as its compiler finds one: a `lang="ts"` before a `<script`'s first `>`, outside comments).
+    pub typescript: bool,
 }
 
 impl<'a> Root<'a> {
@@ -114,6 +116,14 @@ pub enum NodeKind<'a> {
     /// Markup in an [`NodeKind::AstroExpression`]: an element, or siblings with only whitespace and comments between
     /// (`<p/> <q/>`), all of a `markup` one's; its nodes are the node's children.
     AstroChunk,
+    /// A Svelte tag, `{` through `}`: an expression (`{a}`), `{@html}`, `{@render}`, `{@const}`, `{@debug}` or a declaration (`{let a = 1}`).
+    SvelteTag(ArenaBox<'a, SvelteTag>),
+    /// A Svelte block, its first branch's opening tag (`{#if a}`) through its closing tag (`{/if}`);
+    /// its branches are the node's children ([`NodeKind::SvelteBranch`]).
+    SvelteBlock(SvelteBlock),
+    /// A branch of a [`NodeKind::SvelteBlock`]: its opening tag (`{#if a}`, `{:else}`) and its content (the node's children),
+    /// up to the next branch's opening tag or the block's closing tag.
+    SvelteBranch(ArenaBox<'a, SvelteBranch>),
 }
 
 #[derive(Debug)]
@@ -128,7 +138,7 @@ pub struct Element<'a> {
     /// (without its type arguments); in Angular without its namespace prefix (`svg:rect` is `rect`).
     pub key: &'a str,
     pub namespace: Namespace,
-    /// In order, Angular's and Astro's start-tag comments among them ([`AttributeKind::StartTagComment`]).
+    /// In order, Angular's, Astro's and Svelte's start-tag comments among them ([`AttributeKind::StartTagComment`]).
     pub attributes: ArenaVec<'a, Attribute<'a>>,
     /// `<name …>`, including the `/>` when written; in a Vue SFC, a start tag a `</` ends has no `>` (`<C a="b"</C>`).
     pub start_tag: Span,
@@ -139,8 +149,8 @@ pub struct Element<'a> {
     pub void: bool,
     /// How the content between the tags was read.
     pub content: Content,
-    /// What Astro's compiler renders it as; [`AstroElement::Html`] in every other dialect.
-    pub astro: AstroElement,
+    /// What the dialect's compiler makes of it; [`ElementKind::Html`] for every element in HTML and Angular, whose compilers mark none.
+    pub kind: ElementKind,
     /// HTML drops a line break right after the start tag (`pre` / `textarea` / `listing`, in the HTML namespace).
     pub ignores_first_lf: bool,
     /// That line break was there; it is not part of any child.
@@ -160,24 +170,52 @@ pub struct EndTag {
     pub ignored: Option<Span>,
 }
 
-/// What Astro's compiler renders an element as, by its name ([`Self::is_component_name`]) and `is:inline`.
+/// What the dialect's compiler makes of an element, by its name and place (Astro's `is:inline` too).
+///
+/// Rendered as its tags, by a component, or read apart from the markup.
+/// Vue's compiler renders a component by its name at runtime, which marks none: a Vue element is [`Self::Html`] but an SFC block.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum AstroElement {
-    /// Written into the page as its tags (a fragment `<>` too, whose children are).
+pub enum ElementKind {
+    /// Written into the page as its tags (an Astro fragment `<>` too, whose children are).
     #[default]
     Html,
-    /// Rendered by its component (`$$renderComponent`), its children passed as slots, its attributes as props:
-    /// a name starting in an ASCII uppercase letter or holding `.` or `:` (`Card.Header`), or a custom element's, holding `-`.
+    /// A root element its compiler reads apart from the markup: a Vue SFC block (`<template>`, `<script>`, `<style>`, a custom block),
+    /// Svelte's `<script>` and `<style>` (its AST's `instance`, `module`, `css`).
+    RootBlock,
+    /// A component, its attributes passed as props:
+    /// - Astro (`$$renderComponent`, its children as slots): a name starting in an ASCII uppercase letter or holding `.` or `:` (`Card.Header`)
+    /// - Svelte (its AST's `Component`, `SvelteComponent` and `SvelteSelf`): by `regex_valid_component_name`,
+    ///   a name starting in an uppercase letter or holding `.`, but none holding `:` or `-`; `<svelte:component>` and `<svelte:self>`
     Component,
-    /// A `<slot>` without `is:inline` (`$$renderSlot`): the children its component is passed, or its own as the fallback.
-    Slot,
+    /// An Astro custom element, a name holding `-` that is no [`Self::Component`]'s (`is_custom_element` in `@astrojs/compiler-rs`):
+    /// rendered by `$$renderComponent` too, its attributes as props, but its children as an HTML element's.
+    AstroCustomElement,
+    /// An Astro `<slot>` without `is:inline` (`$$renderSlot`): the children its component is passed, or its own as the fallback.
+    AstroSlot,
 }
 
-impl AstroElement {
-    /// Astro's compiler renders an element of this name (its [`Element::key`]) as a [`Self::Component`],
+impl ElementKind {
+    /// Astro's compiler renders an element of this name (its [`Element::key`]) by `$$renderComponent`,
+    /// a [`Self::Component`] or a [`Self::AstroCustomElement`],
     /// for a reader that has only the name (`is_component_name || is_custom_element` in `@astrojs/compiler-rs`).
-    pub fn is_component_name(key: &str) -> bool {
-        key.starts_with(|c: char| c.is_ascii_uppercase()) || key.contains(['.', ':', '-'])
+    pub fn is_astro_component_name(key: &str) -> bool {
+        Self::astro_name(key) != Self::Html
+    }
+
+    /// What Astro's compiler renders an element of this name as, a `<slot>` aside.
+    pub(crate) fn astro_name(key: &str) -> Self {
+        if key.starts_with(|c: char| c.is_ascii_uppercase()) || key.contains(['.', ':']) {
+            Self::Component
+        } else if key.contains('-') {
+            Self::AstroCustomElement
+        } else {
+            Self::Html
+        }
+    }
+
+    /// Its compiler renders it by a component, its attributes passed as props: a [`Self::Component`] or a [`Self::AstroCustomElement`].
+    pub fn renders_component(self) -> bool {
+        matches!(self, Self::Component | Self::AstroCustomElement)
     }
 }
 
@@ -247,6 +285,10 @@ pub enum AttributeKind<'a> {
     /// An Astro spread attribute (`{...a}`, `{ ...a }`, only whitespace before the `...`), which [`Attribute::name`] is all of, and no value:
     /// its expression, whose code is the argument after the `...`; reached as [`Self::AstroExpression`]'s.
     AstroSpread(NodeId),
+    /// A Svelte directive (`bind:value`, `on:click|once`), or a value with `{}` in it (`a={b}`, `a="x {b}"`).
+    Svelte(ArenaBox<'a, SvelteAttribute<'a>>),
+    /// A Svelte attribute in braces (`{a}`, `{...a}`, `{@attach a}`), which [`Attribute::name`] is all of, and no value.
+    SvelteBraced(SvelteBraced),
 }
 
 /// The kind of a start-tag comment ([`AttributeKind::StartTagComment`]).
@@ -702,6 +744,189 @@ impl Default for AstroExpressionKind {
     fn default() -> Self {
         Self::Code { top_level_comma: false }
     }
+}
+
+/// A Svelte attribute's parts ([`AttributeKind::Svelte`]).
+#[derive(Debug)]
+pub struct SvelteAttribute<'a> {
+    pub directive: Option<SvelteDirective<'a>>,
+    /// Each `{}` in the value, in order: all of an unquoted one that is a `{}` only ([`Quote::Brace`]).
+    pub expressions: ArenaVec<'a, SvelteExpression>,
+}
+
+/// `kind:name|modifier|modifier`, each a span inside [`Attribute::name`].
+#[derive(Debug)]
+pub struct SvelteDirective<'a> {
+    pub kind: SvelteDirectiveKind,
+    /// Between the `:` and the first `|`.
+    pub name: Span,
+    /// Without the `|`s.
+    pub modifiers: ArenaVec<'a, Span>,
+}
+
+/// The prefix before a directive's `:`, as Svelte's compiler reads it (`get_directive_type`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SvelteDirectiveKind {
+    Animate,
+    Bind,
+    Class,
+    Let,
+    On,
+    Style,
+    /// `in:`, `out:` or `transition:`.
+    Transition,
+    Use,
+}
+
+/// A `{}` of a Svelte value.
+#[derive(Clone, Copy, Debug)]
+pub struct SvelteExpression {
+    /// `{` through `}`.
+    pub span: Span,
+    /// Between the braces, without the whitespace at its edges (comments kept).
+    pub code: Span,
+}
+
+/// A Svelte attribute in braces ([`AttributeKind::SvelteBraced`]).
+#[derive(Clone, Copy, Debug)]
+pub struct SvelteBraced {
+    pub kind: SvelteBracedKind,
+    /// The identifier of a shorthand, a spread's argument after its `...`, `{@attach}`'s expression; trimmed.
+    pub code: Span,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SvelteBracedKind {
+    /// `{a}`, for `a={a}`.
+    Shorthand,
+    /// `{...a}`.
+    Spread,
+    /// `{@attach a}`.
+    Attach,
+}
+
+/// A Svelte tag ([`NodeKind::SvelteTag`]).
+#[derive(Clone, Copy, Debug)]
+pub struct SvelteTag {
+    pub kind: SvelteTagKind,
+    /// Without the whitespace at its edges (comments kept): the expression after the keyword, `{@debug}`'s identifiers (empty for none),
+    /// or the declaration Svelte reads (`let a = 1`, its `;` too; `{@const}`'s after its `@`, `const a = b`).
+    pub code: Span,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SvelteTagKind {
+    /// `{a}`.
+    Expression,
+    /// `{@html a}`.
+    Html,
+    /// `{@render a()}`.
+    Render,
+    /// `{@debug a, b}`, `{@debug}`.
+    Debug,
+    /// `{@const pattern = value}`, each trimmed, inside [`SvelteTag::code`] (`const pattern = value`).
+    Const { pattern: Span, value: Span },
+    /// `{let a = 1}`, `{const a = 1}`.
+    Declaration,
+}
+
+/// A Svelte block ([`NodeKind::SvelteBlock`]).
+#[derive(Clone, Copy, Debug)]
+pub struct SvelteBlock {
+    pub kind: SvelteBlockKind,
+    /// The closing tag, `{` through `}` (`{/if}`).
+    pub close: Span,
+}
+
+/// A Svelte block's keyword (`if` of `{#if a}` and `{/if}`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SvelteBlockKind {
+    If,
+    Each,
+    Await,
+    Key,
+    Snippet,
+}
+
+impl SvelteBlockKind {
+    pub const ALL: [Self; 5] = [Self::If, Self::Each, Self::Await, Self::Key, Self::Snippet];
+
+    /// The keyword after `{#` and `{/`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::If => "if",
+            Self::Each => "each",
+            Self::Await => "await",
+            Self::Key => "key",
+            Self::Snippet => "snippet",
+        }
+    }
+}
+
+/// A branch of a Svelte block ([`NodeKind::SvelteBranch`]).
+#[derive(Debug)]
+pub struct SvelteBranch {
+    pub kind: SvelteBranchKind,
+    /// The opening tag, `{` through `}` (`{#if a}`, `{:else}`).
+    pub open: Span,
+}
+
+/// What a branch's opening tag says, each part trimmed (comments kept).
+#[derive(Clone, Copy, Debug)]
+pub enum SvelteBranchKind {
+    /// `{#if test}`.
+    If {
+        test: Span,
+    },
+    /// `{:else if test}`.
+    ElseIf {
+        test: Span,
+    },
+    /// `{:else}`, an `{#if}`'s or an `{#each}`'s.
+    Else,
+    Each(SvelteEach),
+    /// `{#await expression}`, or the first branch `then` or `catch` names (`{#await p then v}`).
+    Await {
+        expression: Span,
+        branch: Option<SvelteAwaitBranch>,
+    },
+    /// `{:then pattern}`, `{:then}`.
+    Then {
+        pattern: Option<Span>,
+    },
+    /// `{:catch pattern}`, `{:catch}`.
+    Catch {
+        pattern: Option<Span>,
+    },
+    /// `{#key expression}`.
+    Key {
+        expression: Span,
+    },
+    /// `{#snippet name<type_parameters>(parameters)}`, the brackets left out.
+    Snippet {
+        name: Span,
+        type_parameters: Option<Span>,
+        parameters: Span,
+    },
+}
+
+/// `{#each expression as pattern, index (key)}`, split as Svelte's compiler reads it.
+#[derive(Clone, Copy, Debug)]
+pub struct SvelteEach {
+    pub expression: Span,
+    /// After `as`, its type annotation too (`item: T`); `None` without `as` (`{#each xs, i}`).
+    pub pattern: Option<Span>,
+    pub index: Option<Span>,
+    /// Inside its parentheses.
+    pub key: Option<Span>,
+}
+
+/// `then v` of `{#await p then v}`.
+#[derive(Clone, Copy, Debug)]
+pub struct SvelteAwaitBranch {
+    /// `catch` rather than `then`.
+    pub catch: bool,
+    pub pattern: Option<Span>,
 }
 
 #[derive(Clone, Copy, Debug)]

@@ -1,0 +1,45 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root typescript=true
+  Element [1..7] "script" Html raw root_block end_tag=[71..81] "</script >"
+    @[8..12] "lang" =" [14..16] "ts"
+    @[18..26] "generics" =" [28..44] "T extends {a: 1}"
+    Text [46..71] "\n  let x = \"<\\/script>\";\n" (nl|nl) content=[49..70] "let x = \"<\\/script>\";"
+  Text [81..82] "\n" (nl|nl)
+  Element [83..86] "div" Html end_tag=[149..155] "</div>"
+    @[87..88] "a" ={ [90..91] "b" {[90..91] "b"}
+    @[93..94] "c" =" [96..103] "d {e} f" {[99..100] "e"}
+    @[105..106] "g" = [107..112] "h{i}j" {[109..110] "i"}
+    @[113..116] "{k}" Shorthand code=[114..115] "k"
+    @[117..123] "{...l}" Spread code=[121..122] "l"
+    @[124..132] "{ ...m }" Spread code=[129..130] "m"
+    @[133..144] "{@attach n}" Attach code=[142..143] "n"
+    @[145..146] "o" = [147..148] "/"
+  Text [155..156] "\n" (nl|nl)
+  Element [157..162] "input" Html void self_closing no_end_tag span_end=292
+    @[163..173] "bind:value" ={ [175..176] "v" Bind name="value" {[175..176] "v"}
+    @[178..206] "on:click|once|preventDefault" ={ [208..209] "f" On name="click" modifiers=["once", "preventDefault"] {[208..209] "f"}
+    @[211..223] "class:active" Class name="active"
+    @[224..245] "style:color|important" =" [247..254] "red {x}" Style name="color" modifiers=["important"] {[252..253] "x"}
+    @[256..266] "use:action" Use name="action"
+    @[267..289] "transition:fade|global" Transition name="fade" modifiers=["global"]
+  Text [292..293] "\n" (nl|nl)
+  Element [294..295] "p" Html end_tag=[357..361] "</p>"
+    @[296..301] "title" =" [303..318] "{a ? \"x\" : 'y'}" {[304..317] "a ? \"x\" : 'y'"}
+    @[320..324] "// c" comment(Line)
+    @[327..338] "/* d > e */" comment(Block)
+    @[339..345] "data-x" =" [347..348] "1"
+    @[350..354] "a{b}" = [355..356] "c"
+  Text [361..362] "\n" (nl|nl)
+  Element [363..372] "Comp.Item" Html component self_closing no_end_tag span_end=393
+    @[373..377] "this" ={ [379..380] "x" {[379..380] "x"}
+    @[382..390] "let:item" Let name="item"
+  Text [393..394] "\n" (nl|nl)
+  Element [395..409] "svelte:element" Html self_closing no_end_tag span_end=423
+    @[410..414] "this" =" [416..419] "div"
+  Text [423..424] "\n" (nl|nl)
+  Element [425..436] "svelte:head" Html end_tag=[453..467] "</svelte:head>"
+    Element [438..443] "title" Html end_tag=[445..453] "</title>"
+      Text [444..445] "t" (-|-) content=[444..445] "t"
+  Text [467..468] "\n" (nl|nl)

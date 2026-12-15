@@ -1,7 +1,6 @@
 # AGENTS.md - AI Assistant Guide for oxc-htmlish-parser
 
 A loose, span-faithful parser for htmlish (HTML, Vue, Angular, Svelte, and Astro), producing a typed AST.
-Svelte is not parsed yet.
 It is the parsing layer for oxc's htmlish formatter (`oxc_formatter_htmlish`).
 
 ## The one rule
@@ -15,6 +14,7 @@ Parse behavior targets each dialect's oracle (not the spec), judged against its 
 | vue | `@vue/compiler-dom` 3.5.47 `parse`, in SFC mode | its `compile` of the root `<template>`'s content |
 | angular | `@angular/compiler` 22.3.2 `HtmlParser`, its `parseTemplate`'s readings of `@for`, `@if`, `@defer`'s triggers and microsyntax, and its expression parser's of `{{ }}`, `[x]`, `[(x)]`, `(x)`, `*x`, `{{ }}` in an attribute's value, block parameters and `@let` (pipes, comments, an action's statements) | its `parseTemplate` |
 | astro | `@astrojs/compiler-rs` 0.6.0 `parse` (its parser: `withastro/oxc` at `fda989c19`, the rev 0.6.0 pins), what it drops read as its error | its `transform` |
+| svelte | `svelte/compiler` 5.61.0 `parse` (modern AST) | its `parse` (which reports the template's syntax errors; a `lang="ts"` component's code is TypeScript), its page for a token below |
 
 - xhtml has no `probe` or differential entry: it reads as html but at `/>`, where it follows the oracle.
 - A parse the oracle accepts may still fail to compile (a `<script>` in a Vue template): the norm's step is what "without an error" means.
@@ -26,10 +26,15 @@ Parse behavior targets each dialect's oracle (not the spec), judged against its 
   for Angular the fork's own.
 - HTML has no such compiler: browsers recover from any input, and an `.html` file is often a template whose source no browser reads.
   Prettier's parser is the oracle, and WHATWG the norm it is judged against.
-- A compiler's oracle (Vue's, Angular's, Astro's) is its latest stable release: what a template does is what the compiler its users build with reads.
+- A compiler's oracle (Vue's, Angular's, Astro's, Svelte's) is its latest stable release: what a template does is what the compiler its users build with reads.
   HTML has none: its oracle follows Prettier's pin (3.10.1), the `angular-html-parser` it bundles,
   and parse5, which reports the norm's errors, is its latest release, the nearest to the spec.
-  Prettier bundles no Vue or Astro parser (`prettier-plugin-astro` uses `@astrojs/compiler-rs` too), and its fork lags Angular's (10.13.0 is cut from 22.2).
+  Prettier bundles no Vue, Astro or Svelte parser (`prettier-plugin-astro` uses `@astrojs/compiler-rs` too, `prettier-plugin-svelte` `svelte/compiler`), and its fork lags Angular's (10.13.0 is cut from 22.2).
+- Svelte's compiler writes the markup it reads into the page as HTML. For a token only (never a tree: "Trees" holds),
+  where it reads one by a by-product of its machinery (step 2's test: no test, issue or explicit code means it) and writes it as it read it,
+  what the template does is what the page's HTML parser reads of it, the HTML tokenizer's reading the norm there:
+  `<!x>`, an element `!x` to it, compiles to `<!x>…</!x>`, two bogus comments to the page.
+  Each such reading is an entry showing the compiled output; everywhere else its `parse` is the norm.
 - Angular's older releases still supported (active or LTS) must read the output as they read the input:
   - Ours reports an expression's error (`None`, printed as written) only where the caller, printing it as TS, would make it read otherwise:
     Angular's own syntax (pipes, `;`, `{{ }}`) and what a TS printer drops (`f(a,)`).
@@ -66,7 +71,8 @@ Decide a reading in order; the first step that applies settles it:
    - A reading made at a start tag holds for every continuation:
      Vue's compiler nests `<option>a<option>`, since `<option>a<option>b</option></option>` is valid there, so ours nests it too.
 
-In Vue, Angular and Astro the oracle is the norm: step 2 never applies, and a difference from the oracle is decided by 1, 3, 4 or `representation`.
+In Vue, Angular, Astro and Svelte the oracle is the norm: step 2 never applies, and a difference from the oracle is decided by 1, 3, 4 or `representation`.
+The exception is a Svelte token its page is the norm for ("The one rule"), where step 2 drops the compiler's by-product.
 An accident is still the oracle's reading there, but an Astro entry says whether its compiler means it or it is a by-product,
 from its parser's source at the pinned rev (`withastro/oxc`), and names an open upstream fix that would change it:
 a by-product may go away at the next bump.
@@ -85,7 +91,8 @@ one not parsed yet is in "The one rule" and the differential's `pending`.
 
 Prettier's pin moves html's oracle: `angular-html-parser` follows its `package.json`.
 The rest move with their own stable releases: `@vue/compiler-dom`, `@angular/compiler` (every minor, and a patch on its parsing paths),
-`@astrojs/compiler-rs` (and the `withastro/oxc` rev it pins: an Astro entry citing an upstream fix is re-decided once the rev holds it), and parse5.
+`@astrojs/compiler-rs` (and the `withastro/oxc` rev it pins: an Astro entry citing an upstream fix is re-decided once the rev holds it),
+`svelte` (its `phases/1-parse`), and parse5.
 For an Angular minor, list the commits on its parsing paths (`ml_parser`, `expression_parser`, `r3_*`, `template_parser`) that the last one's patches lack
 (`git log --cherry-pick --right-only v<old>...v<new>` in `angular/angular`): each shape it now reports or reads apart is read as above.
 
@@ -100,7 +107,8 @@ For an Angular minor, list the commits on its parsing paths (`ml_parser`, `expre
 The tree is the written nesting, closed by the tag table (`src/parser/tags.rs`): void elements, raw text, implicit closing.
 Step 1 holds a printer to a norm's tree only where the input has no parse error.
 
-- Implicit closing follows the norm: WHATWG's optional end tags in HTML, Angular's table in Angular; Vue's and Astro's compilers close nothing implicitly (Astro reports an element left open).
+- Implicit closing follows the norm: WHATWG's optional end tags in HTML, Angular's table in Angular, Svelte's in Svelte (a start tag closing its direct parent, an ancestor's end tag the elements left open);
+  Vue's and Astro's compilers close nothing implicitly (Astro and Svelte report an element left open).
   WHATWG's closers that would turn a written end tag into an error (`p` at `figure`: `<p><figure></figure></p>`) are left out, as in the oracle.
 - What a norm inserts without a parse error (`html`, `head`, `body`, `tbody`) is not inserted:
   a printer adds no tags, so the norm inserts them into the output again.
@@ -118,10 +126,11 @@ Step 1 holds a printer to a norm's tree only where the input has no parse error.
 
 - No cooked values: spans into the original source; entities are never decoded.
   An Angular expression's tokens are read as its compiler reads the text, a character reference as its character (`&quot;` a quote), their spans as written.
-- Facts that need no formatting option belong here (whitespace around text, how a tag was written, directive parts and Angular binding and block kinds, `v-for`'s, `@for`'s, `@if`'s, `@defer`'s triggers' and Angular's microsyntax's splits, an Angular expression's pipes (at its root and nested) and comment, an action's statements, `{{ }}` in Angular's attribute values, `ngNonBindable`'s content read as its compiler reads it (blocks, `@let` and `{{ }}` as text, attributes plain), what Astro's compiler renders an element as (`AstroElement`: a component, a slot) and its names do (`AstroElement::is_component_name`), an Astro spread, an attribute's (`AttributeKind::AstroSpread`) or a child's (`AstroExpression::spread`), an Astro expression's kind (`AstroExpressionKind`: markup, no code, a comma in no bracket), `pre`'s ignored first line break);
+- Facts that need no formatting option belong here (whitespace around text, how a tag was written, directive parts and Angular binding and block kinds, `v-for`'s, `@for`'s, `@if`'s, `@defer`'s triggers' and Angular's microsyntax's splits, an Angular expression's pipes (at its root and nested) and comment, an action's statements, `{{ }}` in Angular's attribute values, `ngNonBindable`'s content read as its compiler reads it (blocks, `@let` and `{{ }}` as text, attributes plain), what the compiler makes of an element (`ElementKind`: a root block, a component, Astro's custom element and slot) and Astro's names do (`ElementKind::is_astro_component_name`), an Astro spread, an attribute's (`AttributeKind::AstroSpread`) or a child's (`AstroExpression::spread`), an Astro expression's kind (`AstroExpressionKind`: markup, no code, a comma in no bracket), `pre`'s ignored first line break);
   formatter policy (CSS display, whitespace sensitivity) does not.
 - No dependency on `oxc_parser` for now: expressions are spans.
-  An expression ends where a JS lexer says (Astro's in `src/parser/astro.rs`), which reads a corpus of real files as its compiler does.
+  An expression ends where a JS lexer says (`src/parser/js.rs`), which reads a corpus of real files as its compiler does;
+  Svelte's tags split their parts at what it sees in no bracket (`{#each}`'s last `as`, `{#await}`'s first `then` or `catch`, `{@const}`'s first `=`).
   A reading the lexer gets wrong must end in an error or in an expression whose code JS rejects, never in another tree a consumer could take as read,
   and is a divergence (DIVERGENCES.md#what-the-js-lexer-cannot-tell).
   A reported one is fixed in the lexer first (a bug, or more of the parser's context it works out, such as what a `)` closed),
@@ -139,11 +148,11 @@ Step 1 holds a printer to a norm's tree only where the input has no parse error.
 | Command | Covers |
 | --- | --- |
 | `cargo test` | error table (`src/parser/mod.rs`), AST snapshots + invariants (`tests/ast.rs`, `tests/check`), `DIVERGENCES.md` against what it names (`tests/divergences.rs`) |
-| `just probe <html\|vue\|angular\|astro\|all> <source>` | one input through every reader: ours (normalized, and raw where it differs), the oracle, the norm, browsers (html), Prettier at the pin (but Astro) |
+| `just probe <html\|vue\|angular\|astro\|svelte\|all> <source>` | one input through every reader: ours (normalized, and raw where it differs), the oracle, the norm, browsers (html), Prettier at the pin (but Astro and Svelte) |
 | `cargo insta review` | accept snapshot changes after an intentional AST change |
-| `just differential <html\|vue\|angular\|astro> [count] [seed]` | structural fuzz against the oracles (`angular-html-parser`, `@vue/compiler-dom`, `@angular/compiler`, `@astrojs/compiler-rs`) |
-| `just differential-files <html\|vue\|angular\|astro> <file>...` | the same comparison on real files |
-| `just compare <html\|vue\|angular\|astro> <rev> <file>...` | this tree against `<rev>` on real files: what now fails, parses, or reads differently |
+| `just differential <html\|vue\|angular\|astro\|svelte> [count] [seed]` | structural fuzz against the oracles (`angular-html-parser`, `@vue/compiler-dom`, `@angular/compiler`, `@astrojs/compiler-rs`, `svelte/compiler`) |
+| `just differential-files <html\|vue\|angular\|astro\|svelte> <file>...` | the same comparison on real files |
+| `just compare <html\|vue\|angular\|astro\|svelte> <rev> <file>...` | this tree against `<rev>` on real files: what now fails, parses, or reads differently |
 
 First run: `npm i` in `tasks/differential`.
 CI (`.github/workflows`) runs check, test, clippy and doc, and `differential.yml` the fuzz for every dialect over seeds 0 to 2.

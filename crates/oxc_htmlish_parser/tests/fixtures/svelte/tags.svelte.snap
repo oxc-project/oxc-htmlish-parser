@@ -1,0 +1,39 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root typescript=false
+  Element [1..2] "p" Html end_tag=[68..72] "</p>"
+    SvelteTag Expression code=[4..5] "a"
+    Text [6..7] " " (sp|sp)
+    SvelteTag Expression code=[9..12] "b.c"
+    Text [14..15] " " (sp|sp)
+    SvelteTag Expression code=[16..25] "/* c */ d"
+    Text [26..27] " " (sp|sp)
+    SvelteTag Expression code=[28..34] "e // c"
+    Text [36..37] " " (sp|sp)
+    SvelteTag Expression code=[38..41] "\"}\""
+    Text [42..43] " " (sp|sp)
+    SvelteTag Expression code=[44..51] "`${f}}`"
+    Text [52..53] " " (sp|sp)
+    SvelteTag Expression code=[54..67] "(/}/.test(g))"
+  Text [72..73] "\n" (nl|nl)
+  SvelteTag Html code=[80..81] "h"
+  SvelteTag Render code=[92..95] "i()"
+  SvelteTag Debug code=[103..103] ""
+  SvelteTag Debug code=[112..116] "j, k"
+  Text [117..118] "\n" (nl|nl)
+  SvelteTag Const pattern=[126..135] "{ l = 1 }" value=[138..139] "m" code=[120..139] "const { l = 1 } = m"
+  SvelteTag Const pattern=[148..152] "n: T" value=[155..161] "(o, p)" code=[142..161] "const n: T = (o, p)"
+  Text [162..163] "\n" (nl|nl)
+  SvelteTag Declaration code=[164..173] "let q = 1"
+  SvelteTag Declaration code=[175..187] "const r = 2;"
+  SvelteTag Declaration code=[189..200] "let [s] = t"
+  SvelteTag Expression code=[202..207] "let$u"
+  SvelteTag Expression code=[209..213] "type"
+  Text [214..215] "\n" (nl|nl)
+  Element [216..224] "textarea" Html escapable ignores_first_lf end_tag=[250..261] "</textarea>"
+    Text [225..227] "a " (-|sp) content=[225..226] "a"
+    SvelteTag Expression code=[228..229] "b"
+    Text [230..235] " <p> " (sp|sp) content=[231..234] "<p>"
+    SvelteTag Expression code=[236..249] "\"</textarea>\""
+  Text [261..268] "\nx } y\n" (nl|nl) content=[262..267] "x } y"

@@ -31,8 +31,11 @@ impl Builder<'_> {
             }
             b'/' => self.end_tag(),
             b'!' if self.starts_with_ci(start, "<!--") => self.comment(),
-            // Astro's compiler reads CDATA as any `<!` (DIVERGENCES.md#bogus-comments-and-cdata-in-astro)
-            b'!' if !self.rules.astro && self.bytes[start..].starts_with(b"<![CDATA[") => {
+            // Astro's compiler reads CDATA as any `<!` (DIVERGENCES.md#bogus-comments-and-cdata-in-astro), Svelte's page too
+            b'!' if !self.rules.astro
+                && !self.rules.svelte
+                && self.bytes[start..].starts_with(b"<![CDATA[") =>
+            {
                 let Some(close) = self.find(start + 9, self.bytes.len(), b"]]>") else {
                     return error(DiagnosticKind::UnterminatedCdata, span(start, start + 9));
                 };
@@ -43,6 +46,19 @@ impl Builder<'_> {
             b'!' if self.starts_with_ci(start, "<!doctype") => self.doctype(),
             b'!' => self.bogus_comment(2),
             b'?' => self.bogus_comment(1),
+            _ => self.start_tag(start + 1),
+        }
+    }
+
+    /// Svelte reads a comment, a doctype (its void `!doctype` element), an end tag, and a start tag at any other `<`;
+    /// what else `<!` opens, and `</!`, a bogus comment, as the page's HTML parser reads what its compiler writes
+    /// (`<!x>` and the `</!x>` closing it, DIVERGENCES.md#elements-named-with-an-exclamation-mark).
+    pub(super) fn svelte_markup(&mut self) -> PResult<()> {
+        let start = self.pos;
+        match self.byte(start + 1) {
+            Some(b'/') if self.byte(start + 2) == Some(b'!') => self.bogus_comment(2),
+            Some(b'/') => self.end_tag(),
+            Some(b'!') => self.markup(),
             _ => self.start_tag(start + 1),
         }
     }
@@ -78,7 +94,8 @@ impl Builder<'_> {
         self.pos = end;
         let span = span(start, self.pos);
         let content = self::span(content_start, close);
-        if !self.conditional_comment(span, content) {
+        // Svelte reads a conditional comment as any other
+        if !(self.rules.conditional_comments && self.conditional_comment(span, content)) {
             self.push(NodeKind::Comment(Comment { content, bogus: false }), span);
         }
         Ok(())
