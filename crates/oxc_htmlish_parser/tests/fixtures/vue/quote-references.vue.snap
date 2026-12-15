@@ -2,7 +2,7 @@
 source: crates/oxc_htmlish_parser/tests/ast.rs
 ---
 Root sfc=true
-  Element [1..9] "template" Html end_tag=[262..273] "</template>"
+  Element [1..9] "template" Html root_block end_tag=[262..273] "</template>"
     Text [10..13] "\n  " (nl|nl)
     Comment content=[17..96] " A reference to a quote, decoded as HTML decodes a text's: without its `;` too "
     Text [99..102] "\n  " (nl|nl)

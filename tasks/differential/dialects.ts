@@ -1,6 +1,7 @@
 // The dialects the differential compares: each one's oracle, our signature in its shape,
 // and the shapes DIVERGENCES.md documents, shared by `run.ts` and `probe.ts`.
 // Astro's is its compiler's `parse` (`@astrojs/compiler-rs`), whose errors fail the component.
+// Svelte's is its compiler's `parse` (modern AST), whose errors fail the component.
 // Angular's oracle is its compiler's `HtmlParser`, and its `parseTemplate` for the readings of `@for` and `@if`
 // and of a microsyntax, whose errors fail the template; a block it reports reads as `UNKNOWN`, which matches any of ours.
 import { parse as parseAstro } from "@astrojs/compiler-rs";
@@ -9,6 +10,7 @@ import path from "node:path";
 import { HtmlParser, Lexer, ParseLocation, ParseSourceFile, ParseSourceSpan, Parser as ExpressionParser, parseTemplate } from "@angular/compiler";
 import { parse as parseVue } from "@vue/compiler-dom";
 import { parseHtml } from "angular-html-parser";
+import { parse as parseSvelte } from "svelte/compiler";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const BIN = path.join(ROOT, "target/debug/sig-batch");
@@ -975,6 +977,238 @@ function angularShape(nodes: any[]): any[] {
   });
 }
 
+
+const SVELTE_TOKENS = [
+  ...TEXT.filter((t) => !["<", "{"].includes(t)), "&lt;", "&#123;",
+  "<div>", "<span>", "<p>", "<ul>", "<li>", "<table>", "<tr>", "<td>", "<dl>", "<dt>", "<dd>", "<select>", "<option>",
+  "<C>", "<Card.Header>", "<my-el>", "<Foo-bar>", "<my-el.x>", "<DIV>", "<div/>", "<C />", "<br>", "<br/>", "<input>", "<keygen>", "<slot>",
+  "<div a=1 b=\"x y\" c='z' d>", "<a href=/>", "<div\n  a\n>", "<pre>", "<pre>\n", "<textarea>{a} <b></textarea>", "<textarea>\nx</textarea>",
+  "<svg>", "<math>", "<!-- c -->", "<!-- {a} -->", "<!doctype html>", "</ div>", "<!x>", "</!x>", "<![CDATA[x]]>", "<!doctypehtml>",
+  "<svelte:element this={tag}>", "<svelte:element this=\"div\" a>", "<svelte:boundary>", "<template shadowrootmode=\"open\">", "<template>", "<svelte:component this={C} a>", "<svelte:self a>",
+  "<script>let a = '{';</script>", "<script lang=\"ts\">let a: T = 1;</script>", "<script generics=\"T extends A<B>\" lang=\"ts\">let a: T = 1;</script>", "<script module>a</script >", "<style>p { color: red; }</style>",
+  "<style>p::after { content: \"</style>\"; }</style>", "<style lang=\"scss\">a { b: c; }</style>",
+  // Tags, and what the lexer skips or tells apart
+  "{a}", "{ a }", "{a.b}", "{a ? b : c}", "{\"}\"}", "{'{'}", "{`${a}}`}", "{(/}/.test(a))}", "{a / b}", "{a // }\n}", "{a /* } */}",
+  "{/* c */ a}", "{// c\na}", "{a, b}", "{() => { if (a) /}/.test(b) }}", "{x as A<B> / 2}", "{{a: 1}}", "{[a, {b}]}",
+  "{@html a}", "{@html `<p>`}", "{ @html a }", "{@render a()}", "{@render a?.()}", "{@debug}", "{@debug a, b}",
+  "{@const a = b}", "{@const { a = 1 } = b}", "{@const [a, b] = c}", "{@const a = (b, c)}", "{@const a = b ? c : d}",
+  "{let a = 1}", "{const a = $state(0)}", "{let a = 1, b = 2}", "{let a = 1;}", "{let [a] = b}", "{let$a}", "{type}", "{letter}",
+  // Blocks: an opener's `{/…}` comes as an element's end tag does, its branches in whole blocks
+  "{#if a}", "{#if a > b}", "{ #if a}", "{#each xs as x}", "{#each xs as x, i (x.id)}", "{#each xs as { a, b = c }}", "{#each xs as [a, b], i}",
+  "{#each xs, i}", "{#each xs}", "{#each xs as as}", "{#each xs/as [a, b], i}", "{#await c ? then : d then r}",
+  "{#await p as Promise<T> then v}", "{#each xs as Array<T> as x}", "{#each xs as x: A.new (x)}", "{#each xs as x: (Foo) (x.id)}", "{#each xs as x: import(\"a\").T}", "{#each xs as x: keyof (A)}", "{#each xs as x: A extends (infer U)[] ? U : never, i (x)}", "{#each xs as x: `a${B}` (x)}", "{#each a.as as b}", "{#each Array.from({ length: n }) as _, i}", "{#each xs as x (x)}",
+  "{#await p}", "{#await p then v}", "{#await p catch e}", "{#await p then}", "{#await a.then(b)}", "{#key a}",
+  "{#snippet s()}", "{#snippet s(a, { b = 1 })}", "{#snippet s(a = \"(\")}",
+  "{#if a}x{:else if b}y{:else}z{/if}", "{#if a}x{:else\nif b}y{/if}", "{#if a}{:else}{/if }", "{#each xs as x}{x}{:else}none{/each}",
+  "{#await p}w{:then v}{v}{:catch e}{e}{/await}", "{#await p}{:then}{/await}", "{#await p then { a }}{a}{:catch}c{/await}",
+  // Attributes
+  "<p a={b}>", "<p a=\"{b}\">", "<p a=\"x {b} y\">", "<p a=x{b}y>", "<p {a}>", "<p { a }>", "<p {...a}>", "<p {@attach a}>",
+  "<p a={b} {c} {...d}>", "<p title=\"{a ? \"x\" : 'y'}\">", "<p a=\"}\">", "<p a=\"{'\"'}\">", "<p a={b}c>", "<p a = {b}>",
+  "<input bind:value={v}>", "<input bind:value>", "<p on:click={f}>", "<p on:click|once|preventDefault={f}>", "<p on:click>",
+  "<p class:a>", "<p class:a={b}>", "<p style:color=\"red\">", "<p style:color={c}>", "<p style:color|important=\"red {c}\">",
+  "<p use:a>", "<p use:a={b}>", "<p transition:fade>", "<p in:fly|global={{ y: 10 }}>", "<C let:item>", "<p animate:flip>",
+  "<p // c\n a>", "<p /* c > d */ a>", "<p a // c\n>", "<p a{b}>", "<p {a}b>",
+];
+
+/** A piece of JS without the whitespace, comments and parentheses around it, which Svelte's AST leaves out of its node. */
+function bare(code: string | null): string | null {
+  if (code === null) return null;
+  let s = code;
+  for (;;) {
+    const t = s
+      .replace(/^(?:\s|\/\*[^]*?\*\/|\/\/[^\n]*\n)+/, "")
+      .replace(/(?:\s|\/\*(?:(?!\/\*)[^])*?\*\/|\/\/[^\n'"`]*)+$/, "");
+    const wrapped = t.startsWith("(") && t.endsWith(")") && (() => {
+      let depth = 0;
+      for (let i = 0; i < t.length - 1; i++) {
+        if (t[i] === "(") depth++;
+        else if (t[i] === ")" && --depth === 0) return false;
+      }
+      return true;
+    })();
+    const next = wrapped ? t.slice(1, -1) : t;
+    if (next === s) return s;
+    s = next;
+  }
+}
+
+/** Svelte's `parse`, its AST as ours: what it takes out of the fragment (root scripts, the style, `<svelte:options>`) back in place, an `else if` nested in its `{:else}`. */
+function svelteOracle(source: string): Sig {
+  let ast: any;
+  try {
+    ast = parseSvelte(source, { modern: true });
+  } catch (e: any) {
+    return `error: ${e.code ?? e.message}`;
+  }
+  const taken = [ast.instance, ast.module, ast.css, ast.options?.__raw__].filter(Boolean);
+  const nodes = [...ast.fragment.nodes, ...taken].sort((a: any, b: any) => a.start - b.start);
+  return svelteNodes(source, nodes);
+}
+
+function svelteNodes(source: string, nodes: any[] | undefined | null): any[] {
+  return (nodes ?? []).flatMap((n) => bangElement(source, n) ?? [svelteNode(source, n)]);
+}
+
+/** An element its compiler names `!x` but `!doctype`, as the page reads what it writes of it, and ours:
+ * bogus comments around its children, `<!doctype…>` a doctype (DIVERGENCES.md#elements-named-with-an-exclamation-mark). */
+function bangElement(source: string, n: any): unknown[] | null {
+  if (n.type !== "RegularElement" || !n.name.startsWith("!") || /^!doctype$/i.test(n.name)) return null;
+  const gt = source.indexOf(">", n.start);
+  const open = /^!doctype/i.test(n.name) ? ["d", source.slice(n.start, gt + 1)] : ["bc", source.slice(n.start + 2, gt), "<!"];
+  // Its own end tag, no child's it ends with
+  const close = n.fragment.nodes.at(-1)?.end !== n.end && /<\/(![^>]*)>$/.exec(source.slice(n.start, n.end));
+  return [open, ...svelteNodes(source, n.fragment.nodes), ...(close ? [["bc", close[1], "</"]] : [])];
+}
+
+function svelteNode(source: string, n: any): unknown[] {
+  const raw = source.slice(n.start, n.end);
+  const text = (node: any) => (node ? bare(source.slice(node.start, node.typeAnnotation?.end ?? node.end)) : null);
+  const fragment = (f: any) => (f ? svelteNodes(source, f.nodes) : null);
+  switch (n.type) {
+    case "Text":
+      return ["t", raw];
+    case "Comment":
+      return ["c", n.data];
+    case "ExpressionTag":
+      return ["st", "{", raw];
+    case "HtmlTag":
+      return ["st", "html", raw];
+    case "RenderTag":
+      return ["st", "render", raw];
+    case "DebugTag":
+      return ["st", "debug", raw];
+    case "DeclarationTag":
+      return ["st", "decl", raw];
+    case "ConstTag": {
+      const { id, init } = n.declaration.declarations[0];
+      return ["st", "const", raw, text(id), text(init)];
+    }
+    case "IfBlock":
+      return ["if", raw, text(n.test), n.elseif, fragment(n.consequent), fragment(n.alternate)];
+    case "EachBlock":
+      return ["each", raw, text(n.expression), text(n.context), n.index ?? null, text(n.key), fragment(n.body), fragment(n.fallback)];
+    case "AwaitBlock":
+      return ["await", raw, text(n.expression), text(n.value), text(n.error), fragment(n.pending), fragment(n.then), fragment(n.catch)];
+    case "KeyBlock":
+      return ["key", raw, text(n.expression), fragment(n.fragment)];
+    case "SnippetBlock":
+      return ["snippet", raw, n.expression.name, n.typeParams?.trim() ?? null, fragment(n.body)];
+  }
+  if (/^!doctype$/i.test(n.name)) return ["d", raw];
+  const name = n.type === "Script" ? "script" : n.type === "StyleSheet" ? "style" : n.name;
+  let children: unknown[][];
+  if (n.type === "Script" || n.type === "StyleSheet") {
+    const start = n.content.start;
+    const end = n.type === "Script" ? source.lastIndexOf("</", n.end - 1) : n.content.end;
+    children = start < end ? [["t", source.slice(start, end)]] : [];
+  } else {
+    // An empty `script`'s or `style`'s text aside
+    children = svelteNodes(source, n.fragment?.nodes).filter((c) => !(c[0] === "t" && c[1] === ""));
+  }
+  const lf = IGNORES_FIRST_LF.has(name) && leadingLf(children);
+  // `/>`, but an unquoted value's `/` (`<a href=/>`)
+  const valueSlash = n.attributes.some((a: any) => a.end >= n.end - 1);
+  let flags = children.length === 0 && raw.endsWith("/>") && !valueSlash ? "/" : "";
+  // An end tag its last child ends at is the child's (an element an ancestor's end tag closes ends where the child does)
+  const lastEnd = n.fragment?.nodes?.at(-1)?.end;
+  if (lastEnd !== n.end && new RegExp(`</${name.replace(/[.$]/g, "\\$&")}\\s*>$`).test(raw)) flags += "e";
+  if (lf) flags += "lf";
+  if (["Component", "SvelteComponent", "SvelteSelf"].includes(n.type)) flags += "c";
+  if (n.type === "Script" || n.type === "StyleSheet") flags += "r";
+  return ["el", name, flags, n.attributes.map((a: any) => svelteAttribute(source, a)), children];
+}
+
+function svelteAttribute(source: string, a: any): unknown[] {
+  if (a.type === "SpreadAttribute") return ["...", bare(source.slice(a.expression.start, a.expression.end))];
+  if (a.type === "AttachTag") return ["@attach", bare(source.slice(a.expression.start, a.expression.end))];
+  const code = (e: any) => bare(source.slice(e.start, e.end));
+  if (a.type === "Attribute" && source[a.start] === "{" && a.value?.type === "ExpressionTag") return ["{}", code(a.value.expression)];
+  const name = /^[^\s/>"'=]+/.exec(source.slice(a.start))![0];
+  let at = a.start + name.length;
+  while (/\s/.test(source[at] ?? "")) at++;
+  let value: string | null = null;
+  if (source[at] === "=") {
+    at++;
+    while (/\s/.test(source[at] ?? "")) at++;
+    value = stripQuotes(source.slice(at, a.end));
+  }
+  const chunks = a.type === "Attribute" || a.type === "StyleDirective" ? (a.value === true ? [] : [a.value].flat()) : [];
+  const codes = a.type === "Attribute" || a.type === "StyleDirective"
+    ? chunks.filter((c: any) => c.type === "ExpressionTag").map((c: any) => code(c.expression))
+    : value === null ? [] : [code(a.expression)];
+  return [name, value, codes];
+}
+
+/** Ours in the shape of Svelte's AST: a block's branches nested, parts bare, start-tag comments dropped,
+ * a plain attribute with no codes, `svelte:element`'s and `svelte:component`'s `this` taken out (its AST holds it apart). */
+function svelteShape(nodes: any[]): any[] {
+  const out: any[] = [];
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    if (n[0] === "el") {
+      const attrs = n[3]
+        .filter((a: any) => !(a[0] === "comment" && /^\/[/*]/.test(a[1] ?? "")))
+        .map((a: any) => (["{}", "...", "@attach"].includes(a[0]) ? [a[0], bare(a[1])] : [a[0], a[1], (a[2] ?? []).map(bare)]));
+      if (["svelte:element", "svelte:component"].includes(n[1])) {
+        const i = attrs.findIndex((a: any) => a[0] === "this");
+        if (i !== -1) attrs.splice(i, 1);
+      }
+      out.push(["el", n[1], n[2], attrs, svelteShape(n[4])]);
+    } else if (n[0] === "st") {
+      out.push(n[1] === "const" ? [...n.slice(0, 3), bare(n[3]), bare(n[4])] : n);
+    } else if (n[0] === "sb") {
+      // Its closing tag: what its source holds after its branches'
+      const branches = n[3];
+      out.push(svelteBlock(branches, n[2].slice(branches.map((b: any) => b[2]).join("").length)));
+    } else {
+      out.push(n);
+    }
+  }
+  return out;
+}
+
+/** A block's branches (`["br", kind, raw, parts, children]`), and its closing tag `close`, as Svelte's node. */
+function svelteBlock(branches: any[], close: string): unknown[] {
+  const raw = branches.map((b) => b[2]).join("") + close;
+  const [first, ...rest] = branches;
+  const children = (b: any) => (b ? svelteShape(b[4]) : null);
+  const find = (kind: string) => rest.find((b) => b[1] === kind);
+  switch (first[1]) {
+    case "if":
+    case "elseif": {
+      const alternate = rest.length === 0 ? null : rest[0][1] === "elseif" ? [svelteBlock(rest, close)] : children(rest[0]);
+      return ["if", raw, bare(first[3][0]), first[1] === "elseif", children(first), alternate];
+    }
+    case "each": {
+      const [expression, pattern, index, key] = first[3];
+      return ["each", raw, bare(expression), bare(pattern), index, bare(key), children(first), children(find("else"))];
+    }
+    case "await": {
+      const [expression, inline, pattern] = first[3];
+      const then = inline === "then" ? first : find("then");
+      const caught = inline === "catch" ? first : find("catch");
+      const value = inline === "then" ? pattern : (then?.[3][0] ?? null);
+      const error = inline === "catch" ? pattern : (caught?.[3][0] ?? null);
+      return ["await", raw, bare(expression), bare(value), bare(error), inline ? null : children(first), children(then), children(caught)];
+    }
+    case "key":
+      return ["key", raw, bare(first[3][0]), children(first)];
+    default:
+      return ["snippet", raw, first[3][0], first[3][1], children(first)];
+  }
+}
+
+/** Svelte's compiler parses the source with its trailing whitespace trimmed. */
+function trimEnd(nodes: any[]): any[] {
+  const last = nodes.at(-1);
+  if (last?.[0] === "t") {
+    const text = last[1].trimEnd();
+    if (text === "") nodes.pop();
+    else last[1] = text;
+  }
+  return nodes;
+}
+
 /** A void element's end tag, which Vue and Astro drop. */
 const VOID_END_TAG = new RegExp(`<\\/[ \\t\\n\\f\\r]*(?:${[...VOID].join("|")})(?=[\\s/>])`);
 /** Void elements' end tags, and nothing else. */
@@ -1086,7 +1320,34 @@ export const DIALECTS: Record<string, DialectSpec> = {
       "raw text without its end tag": /<(script|style)\b[^>]*>(?![^]*<\/\1)/,
     },
   },
+  svelte: {
+    tokens: SVELTE_TOKENS,
+    wrap: (body) => body,
+    oracle: svelteOracle,
+    normalize: (sig) => trimEnd(svelteShape(sig)),
+    quirks: {
+      // Its compiler reads a root script's or style's unclosed quote as an unquoted value; we report it (DIVERGENCES.md#an-unclosed-quote-in-a-root-scripts-or-styles-attribute).
+      "unclosed quote in a root attribute": /<(script|style)(?:\s+[^\s=>"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*\s+[^\s=>"']+\s*=\s*["'][^"'>]*>/,
+      // Its compiler closes a root style at the first `</style` between its CSS rules, the `>` optional; we close it at the first `</style`, `>` required (DIVERGENCES.md#how-a-root-style-closes).
+      // Its compiler's `!x` element holds what follows, which HTML's implicit closing then reads otherwise than the page (and ours), past what `bangElement` maps
+      // (DIVERGENCES.md#elements-named-with-an-exclamation-mark).
+      "element named !x": /<!(?!doctype(?![a-z]))[a-z]/i,
+      // Its compiler reads a slot in a `shadowrootmode` element as HTML's, which an ancestor's end tag closes; we report it (DIVERGENCES.md#a-slot-in-a-declarative-shadow-root).
+      "open slot in a shadow root": /shadowrootmode[^]*<slot\b/i,
+      "root style closed at its first </style": (source) => {
+        if (/<style\b[^]*?<\/style(?!\s*>)/.test(source)) return true;
+        // Where its CSS parser closed the root style, past the first `</style`
+        try {
+          const css = parseSvelte(source, { modern: true }).css;
+          return css != null && source.indexOf("</style", css.content.start) !== css.content.end;
+        } catch {
+          return false;
+        }
+      },
+    },
+  },
 };
+
 
 
 export function ours(dialect: string, inputs: string[]): Sig[] {

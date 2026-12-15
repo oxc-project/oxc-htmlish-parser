@@ -1,0 +1,28 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root typescript=true
+  Element [1..7] "script" Html raw root_block end_tag=[18..27] "</script>"
+    @[8..12] "lang" =" [14..16] "ts"
+  Text [27..28] "\n" (nl|nl)
+  SvelteBlock each [28..85] "{#each xs as x: A extends (infer U)[] ? U : never}{/each}" close=[78..85] "{/each}"
+    SvelteBranch Each expression=[35..37] "xs" pattern=[41..77] "x: A extends (infer U)[] ? U : never" index=- key=- open=[28..78] "{#each xs as x: A extends (infer U)[] ? U : never}"
+  Text [85..86] "\n" (nl|nl)
+  SvelteBlock each [86..126] "{#each xs as x: keyof (A), i (x)}{/each}" close=[119..126] "{/each}"
+    SvelteBranch Each expression=[93..95] "xs" pattern=[99..111] "x: keyof (A)" index=[113..114] "i" key=[116..117] "x" open=[86..119] "{#each xs as x: keyof (A), i (x)}"
+  Text [126..127] "\n" (nl|nl)
+  SvelteBlock each [127..166] "{#each xs as x: new (a: A) => B}{/each}" close=[159..166] "{/each}"
+    SvelteBranch Each expression=[134..136] "xs" pattern=[140..158] "x: new (a: A) => B" index=- key=- open=[127..159] "{#each xs as x: new (a: A) => B}"
+  Text [166..167] "\n" (nl|nl)
+  SvelteBlock each [167..200] "{#each xs as x: A.new (x)}{/each}" close=[193..200] "{/each}"
+    SvelteBranch Each expression=[174..176] "xs" pattern=[180..188] "x: A.new" index=- key=[190..191] "x" open=[167..193] "{#each xs as x: A.new (x)}"
+  Text [200..201] "\n" (nl|nl)
+  SvelteBlock each [201..238] "{#each xs as x: import(\"a\").T}{/each}" close=[231..238] "{/each}"
+    SvelteBranch Each expression=[208..210] "xs" pattern=[214..230] "x: import(\"a\").T" index=- key=- open=[201..231] "{#each xs as x: import(\"a\").T}"
+  Text [238..239] "\n" (nl|nl)
+  SvelteBlock each [239..275] "{#each xs as x: (Foo) (x.id)}{/each}" close=[268..275] "{/each}"
+    SvelteBranch Each expression=[246..248] "xs" pattern=[252..260] "x: (Foo)" index=- key=[262..266] "x.id" open=[239..268] "{#each xs as x: (Foo) (x.id)}"
+  Text [275..276] "\n" (nl|nl)
+  SvelteBlock each [276..318] "{#each xs as x: (a: A) => B, i (x)}{/each}" close=[311..318] "{/each}"
+    SvelteBranch Each expression=[283..285] "xs" pattern=[289..303] "x: (a: A) => B" index=[305..306] "i" key=[308..309] "x" open=[276..311] "{#each xs as x: (a: A) => B, i (x)}"
+  Text [318..319] "\n" (nl|nl)

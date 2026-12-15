@@ -19,6 +19,9 @@
 //! - `["fm", code]`: Astro's frontmatter, between its fences
 //! - `["{", code, chunks]`: an Astro expression, each chunk a `\0` in `code` and its nodes in `chunks`;
 //!   an attribute's is its value, the name `null` for one without (`{a}`, `{...a}`)
+//! - `["st", kind, raw]`: a Svelte tag, `{@const}`'s with its pattern and value;
+//!   `["sb", kind, raw, branches]`: a Svelte block, each branch `["br", kind, raw, parts, children]`;
+//!   a Svelte attribute `[name, value, codes]` (`value` with its braces for `a={b}`), or `[kind, code]` in braces (`{}`, `...`, `@attach`)
 
 #[path = "../../../crates/oxc_htmlish_parser/tests/check/mod.rs"]
 mod check;
@@ -27,13 +30,14 @@ use oxc_htmlish_parser::{
     Allocator, Dialect, Parser,
     ast::{
         AngularAttribute, AngularBlock, AngularBlockParameterKind, AngularCode, AngularExpression,
-        AngularTemplateBinding, AttributeKind, Element, Interpolation, NodeId, NodeKind, Root,
+        AngularTemplateBinding, AttributeKind, Element, ElementKind, Interpolation, NodeId,
+        NodeKind, Quote, Root, SvelteBracedKind, SvelteBranchKind, SvelteTagKind,
     },
 };
 use serde_json::{Value, json};
 
-/// The dialect is Angular: `{{ }}` carries its reading.
-static ANGULAR: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+/// The dialect: Angular's `{{ }}` carries its reading, a Svelte element whether it is a component or a root block.
+static DIALECT: std::sync::OnceLock<Dialect> = std::sync::OnceLock::new();
 
 fn main() {
     let dialect = match std::env::args().nth(1).as_deref() {
@@ -41,9 +45,10 @@ fn main() {
         Some("vue") => Dialect::Vue,
         Some("angular") => Dialect::Angular,
         Some("astro") => Dialect::Astro,
-        other => panic!("unknown dialect {other:?}, expected html, vue, angular or astro"),
+        Some("svelte") => Dialect::Svelte,
+        other => panic!("unknown dialect {other:?}, expected html, vue, angular, astro or svelte"),
     };
-    ANGULAR.set(dialect == Dialect::Angular).unwrap();
+    DIALECT.set(dialect).unwrap();
     let buf = std::io::read_to_string(std::io::stdin()).unwrap();
     let inputs: Vec<String> = serde_json::from_str(&buf).expect("JSON array of strings");
     let mut allocator = Allocator::default();
@@ -76,7 +81,7 @@ fn node(source: &str, root: &Root<'_>, id: NodeId) -> Value {
         NodeKind::Element(el) => element(source, root, id, el),
         NodeKind::Text(_) => raw("t"),
         // Angular's reading of it, `null` where it reports an error
-        NodeKind::Interpolation(n) if ANGULAR.get() == Some(&true) => {
+        NodeKind::Interpolation(n) if DIALECT.get() == Some(&Dialect::Angular) => {
             json!([
                 "i",
                 node.span.slice(source),
@@ -134,6 +139,54 @@ fn node(source: &str, root: &Root<'_>, id: NodeId) -> Value {
         NodeKind::AstroFrontmatter(n) => json!(["fm", n.code.slice(source)]),
         NodeKind::AstroExpression(_) => astro_expression(source, root, id),
         NodeKind::AstroChunk => unreachable!("in an expression"),
+        NodeKind::SvelteTag(tag) => {
+            let raw = node.span.slice(source);
+            match tag.kind {
+                SvelteTagKind::Const { pattern, value } => {
+                    json!(["st", "const", raw, pattern.slice(source), value.slice(source)])
+                }
+                kind => {
+                    let kind = match kind {
+                        SvelteTagKind::Expression => "{",
+                        SvelteTagKind::Html => "html",
+                        SvelteTagKind::Render => "render",
+                        SvelteTagKind::Debug => "debug",
+                        _ => "decl",
+                    };
+                    json!(["st", kind, raw])
+                }
+            }
+        }
+        NodeKind::SvelteBlock(b) => {
+            json!(["sb", b.kind.name(), node.span.slice(source), children(source, root, id)])
+        }
+        NodeKind::SvelteBranch(b) => {
+            let s = |span: oxc_htmlish_parser::Span| span.slice(source);
+            let o = |span: Option<oxc_htmlish_parser::Span>| span.map(|span| span.slice(source));
+            let (kind, parts) = match b.kind {
+                SvelteBranchKind::If { test } => ("if", json!([s(test)])),
+                SvelteBranchKind::ElseIf { test } => ("elseif", json!([s(test)])),
+                SvelteBranchKind::Else => ("else", json!([])),
+                SvelteBranchKind::Each(e) => {
+                    ("each", json!([s(e.expression), o(e.pattern), o(e.index), o(e.key)]))
+                }
+                SvelteBranchKind::Await { expression, branch } => (
+                    "await",
+                    json!([
+                        s(expression),
+                        branch.map(|b| if b.catch { "catch" } else { "then" }),
+                        o(branch.and_then(|b| b.pattern))
+                    ]),
+                ),
+                SvelteBranchKind::Then { pattern } => ("then", json!([o(pattern)])),
+                SvelteBranchKind::Catch { pattern } => ("catch", json!([o(pattern)])),
+                SvelteBranchKind::Key { expression } => ("key", json!([s(expression)])),
+                SvelteBranchKind::Snippet { name, type_parameters, .. } => {
+                    ("snippet", json!([s(name), o(type_parameters)]))
+                }
+            };
+            json!(["br", kind, node.span.slice(source), parts, children(source, root, id)])
+        }
     }
 }
 
@@ -271,6 +324,14 @@ fn element(source: &str, root: &Root<'_>, id: NodeId, el: &Element<'_>) -> Value
     if el.leading_lf {
         flags.push_str("lf");
     }
+    // Svelte's compiler's node type (`Component`)
+    if DIALECT.get() == Some(&Dialect::Svelte) {
+        match el.kind {
+            ElementKind::Component => flags.push('c'),
+            ElementKind::RootBlock => flags.push('r'),
+            _ => {}
+        }
+    }
     let attrs: Vec<Value> = el
         .attributes
         .iter()
@@ -317,6 +378,23 @@ fn element(source: &str, root: &Root<'_>, id: NodeId, el: &Element<'_>) -> Value
                 }
                 AttributeKind::Plain | AttributeKind::Angular(_) => json!([name, value]),
                 AttributeKind::StartTagComment(_) => json!(["comment", name]),
+                AttributeKind::Svelte(svelte) => {
+                    let value = a.value.map(|v| match v.quote {
+                        Quote::Brace => format!("{{{}}}", v.span.slice(source)),
+                        _ => v.span.slice(source).to_owned(),
+                    });
+                    let codes: Vec<&str> =
+                        svelte.expressions.iter().map(|e| e.code.slice(source)).collect();
+                    json!([name, value, codes])
+                }
+                AttributeKind::SvelteBraced(braced) => {
+                    let kind = match braced.kind {
+                        SvelteBracedKind::Shorthand => "{}",
+                        SvelteBracedKind::Spread => "...",
+                        SvelteBracedKind::Attach => "@attach",
+                    };
+                    json!([kind, braced.code.slice(source)])
+                }
                 AttributeKind::Vue(d) => {
                     let shorthand = d.name.slice(source);
                     let dir = match shorthand {

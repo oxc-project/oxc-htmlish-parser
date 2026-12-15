@@ -1,0 +1,4 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Error: invalid tag at 4..6

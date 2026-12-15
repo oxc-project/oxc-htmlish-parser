@@ -1,0 +1,66 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root typescript=false
+  DocType value=[10..14] "html"
+  Text [15..16] "\n" (nl|nl)
+  Comment content=[20..23] " c "
+  Element [27..30] "div" Html end_tag=[263..269] "</div>"
+    Text [31..32] "\n" (nl|nl)
+    Element [33..35] "ul" Html end_tag=[46..51] "</ul>"
+      Element [37..39] "li" Html no_end_tag span_end=41
+        Text [40..41] "a" (-|-) content=[40..41] "a"
+      Element [42..44] "li" Html no_end_tag span_end=46
+        Text [45..46] "b" (-|-) content=[45..46] "b"
+    Text [51..52] "\n" (nl|nl)
+    Element [53..58] "table" Html end_tag=[82..90] "</table>"
+      Element [60..62] "tr" Html no_end_tag span_end=82
+        Element [64..66] "td" Html no_end_tag span_end=68
+          Text [67..68] "a" (-|-) content=[67..68] "a"
+        Element [69..71] "td" Html no_end_tag span_end=73
+          Text [72..73] "b" (-|-) content=[72..73] "b"
+        Element [74..76] "tr" Html no_end_tag span_end=82
+          Element [78..80] "td" Html no_end_tag span_end=82
+            Text [81..82] "c" (-|-) content=[81..82] "c"
+    Text [90..91] "\n" (nl|nl)
+    Element [92..93] "p" Html no_end_tag span_end=95
+      Text [94..95] "a" (-|-) content=[94..95] "a"
+    Element [96..99] "div" Html end_tag=[101..107] "</div>"
+      Text [100..101] "b" (-|-) content=[100..101] "b"
+    Text [107..108] "\n" (nl|nl)
+    Element [109..116] "section" Html end_tag=[121..131] "</section>"
+      Element [118..119] "p" Html no_end_tag span_end=121
+        Text [120..121] "x" (-|-) content=[120..121] "x"
+    Text [131..132] "\n" (nl|nl)
+    Element [133..137] "Card" Html component end_tag=[144..151] "</Card>"
+      Element [139..142] "div" Html no_end_tag span_end=144
+        Text [143..144] "x" (-|-) content=[143..144] "x"
+    Text [151..152] "\n" (nl|nl)
+    Element [153..155] "br" Html void no_end_tag span_end=156
+    Element [157..159] "hr" Html void self_closing no_end_tag span_end=161
+    Element [162..168] "keygen" Html void no_end_tag span_end=169
+    Element [170..177] "command" Html void no_end_tag span_end=178
+    Text [178..179] "\n" (nl|nl)
+    Element [180..183] "div" Html self_closing no_end_tag span_end=185
+    Text [185..186] "\n" (nl|nl)
+    Element [187..190] "pre" Html leading_lf end_tag=[193..199] "</pre>"
+      Text [192..193] "x" (-|-) content=[192..193] "x"
+    Text [199..200] "\n" (nl|nl)
+    Element [201..207] "SCRIPT" Html component end_tag=[211..220] "</SCRIPT>"
+      SvelteTag Expression code=[209..210] "a"
+    Text [220..221] "\n" (nl|nl)
+    SvelteBlock if [221..262] "{#if a}<script>let x = \"{\";</script>{/if}" close=[257..262] "{/if}"
+      SvelteBranch If test=[226..227] "a" open=[221..228] "{#if a}"
+        Element [229..235] "script" Html raw end_tag=[248..257] "</script>"
+          Text [236..248] "let x = \"{\";" (-|-) content=[236..248] "let x = \"{\";"
+    Text [262..263] "\n" (nl|nl)
+  Text [269..270] "\n" (nl|nl)
+  Element [271..278] "Foo-bar" Html self_closing no_end_tag span_end=281
+  Element [282..289] "my-el.x" Html self_closing no_end_tag span_end=292
+  Element [293..300] "Foo:bar" Html self_closing no_end_tag span_end=303
+  Text [303..304] "\n" (nl|nl)
+  Element [305..321] "svelte:component" Html component self_closing no_end_tag span_end=343
+    @[322..326] "this" ={ [328..329] "C" {[328..329] "C"}
+    @[331..336] "class" =" [338..339] "a"
+  Element [344..355] "svelte:self" Html component self_closing no_end_tag span_end=358
+  Text [358..359] "\n" (nl|nl)

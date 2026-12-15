@@ -12,8 +12,9 @@ use oxc_htmlish_parser::{
     Allocator, Dialect, Parser, Span,
     ast::{
         AngularAttribute, AngularBlockParameterKind, AngularCode, AngularExpression,
-        AngularTemplateBinding, AstroElement, AstroExpressionKind, Attribute, AttributeKind,
-        Content, Interpolation, NodeId, NodeKind, Quote, Root, Whitespace,
+        AngularTemplateBinding, AstroExpressionKind, Attribute, AttributeKind, Content,
+        ElementKind, Interpolation, NodeId, NodeKind, Quote, Root, SvelteBranchKind, SvelteTagKind,
+        Whitespace,
     },
 };
 
@@ -21,7 +22,7 @@ mod check;
 
 #[test]
 fn ast_snapshots() {
-    glob!("fixtures/*/*.{html,vue,astro}", |path| {
+    glob!("fixtures/*/*.{html,vue,astro,svelte}", |path| {
         let source = fs::read_to_string(path).unwrap();
         let dialect = match path.parent().unwrap().file_name().unwrap().to_str().unwrap() {
             "html" => Dialect::Html,
@@ -29,6 +30,7 @@ fn ast_snapshots() {
             "vue" => Dialect::Vue,
             "angular" => Dialect::Angular,
             "astro" => Dialect::Astro,
+            "svelte" => Dialect::Svelte,
             dir => panic!("no dialect for fixtures/{dir}"),
         };
         let allocator = Allocator::default();
@@ -37,11 +39,19 @@ fn ast_snapshots() {
                 check::check(&root, NodeId::DOCUMENT).unwrap();
                 let mut printer =
                     Printer { source: &source, root: &root, dialect, out: String::new(), depth: 0 };
-                printer.line(&format!("Root sfc={}", root.sfc));
+                printer.line(&if dialect == Dialect::Svelte {
+                    format!("Root typescript={}", root.typescript)
+                } else {
+                    format!("Root sfc={}", root.sfc)
+                });
                 printer.children(NodeId::DOCUMENT);
                 printer.out
             }
-            Err(diagnostic) => format!("Error: {diagnostic}\n"),
+            Err(diagnostic) => {
+                // A consumer slices it
+                let _ = diagnostic.span.slice(&source);
+                format!("Error: {diagnostic}\n")
+            }
         };
         snapshot(path, &out);
     });
@@ -103,10 +113,12 @@ impl Printer<'_, '_> {
                     Content::Raw => head.push_str(" raw"),
                     Content::Escapable => head.push_str(" escapable"),
                 }
-                match el.astro {
-                    AstroElement::Html => {}
-                    AstroElement::Component => head.push_str(" component"),
-                    AstroElement::Slot => head.push_str(" slot"),
+                match el.kind {
+                    ElementKind::Html => {}
+                    ElementKind::Component => head.push_str(" component"),
+                    ElementKind::AstroSlot => head.push_str(" slot"),
+                    ElementKind::RootBlock => head.push_str(" root_block"),
+                    ElementKind::AstroCustomElement => head.push_str(" custom_element"),
                 }
                 if el.self_closing {
                     head.push_str(" self_closing");
@@ -201,6 +213,54 @@ impl Printer<'_, '_> {
                     q(b.name),
                     q(b.open)
                 )
+            }
+            NodeKind::SvelteTag(tag) => {
+                let kind = match tag.kind {
+                    SvelteTagKind::Const { pattern, value } => {
+                        format!("Const pattern={} value={}", q(pattern), q(value))
+                    }
+                    kind => format!("{kind:?}"),
+                };
+                format!("SvelteTag {kind} code={}", q(tag.code))
+            }
+            NodeKind::SvelteBlock(b) => {
+                format!("SvelteBlock {} {} close={}", b.kind.name(), q(node.span), q(b.close))
+            }
+            NodeKind::SvelteBranch(b) => {
+                let o = |span: Option<Span>| span.map_or("-".to_string(), q);
+                let kind = match b.kind {
+                    SvelteBranchKind::If { test } => format!("If test={}", q(test)),
+                    SvelteBranchKind::ElseIf { test } => format!("ElseIf test={}", q(test)),
+                    SvelteBranchKind::Else => "Else".to_string(),
+                    SvelteBranchKind::Each(e) => format!(
+                        "Each expression={} pattern={} index={} key={}",
+                        q(e.expression),
+                        o(e.pattern),
+                        o(e.index),
+                        o(e.key)
+                    ),
+                    SvelteBranchKind::Await { expression, branch } => format!(
+                        "Await expression={}{}",
+                        q(expression),
+                        branch.map_or_else(String::new, |b| format!(
+                            " {} pattern={}",
+                            if b.catch { "catch" } else { "then" },
+                            o(b.pattern)
+                        ))
+                    ),
+                    SvelteBranchKind::Then { pattern } => format!("Then pattern={}", o(pattern)),
+                    SvelteBranchKind::Catch { pattern } => format!("Catch pattern={}", o(pattern)),
+                    SvelteBranchKind::Key { expression } => {
+                        format!("Key expression={}", q(expression))
+                    }
+                    SvelteBranchKind::Snippet { name, type_parameters, parameters } => format!(
+                        "Snippet name={} type_parameters={} parameters={}",
+                        q(name),
+                        o(type_parameters),
+                        q(parameters)
+                    ),
+                };
+                format!("SvelteBranch {kind} open={}", q(b.open))
             }
             NodeKind::AngularIcu(n) => {
                 format!("Icu expression={} type={}", q(n.expression), q(n.type_name))
@@ -377,6 +437,29 @@ impl Printer<'_, '_> {
                         }
                         .unwrap();
                     }
+                }
+            }
+            AttributeKind::SvelteBraced(braced) => {
+                write!(line, " {:?} code={}", braced.kind, quoted(self.source, braced.code))
+                    .unwrap();
+            }
+            AttributeKind::Svelte(svelte) => {
+                if let Some(directive) = &svelte.directive {
+                    write!(
+                        line,
+                        " {:?} name={:?}",
+                        directive.kind,
+                        directive.name.slice(self.source)
+                    )
+                    .unwrap();
+                    if !directive.modifiers.is_empty() {
+                        let modifiers: Vec<_> =
+                            directive.modifiers.iter().map(|m| m.slice(self.source)).collect();
+                        write!(line, " modifiers={modifiers:?}").unwrap();
+                    }
+                }
+                for e in &svelte.expressions {
+                    write!(line, " {{{}}}", quoted(self.source, e.code)).unwrap();
                 }
             }
             AttributeKind::Vue(directive) => {

@@ -108,6 +108,76 @@ pub fn html(lowercase: &str, whatwg: bool) -> Tag {
     }
 }
 
+/// Svelte's table, by the name as written (`html-tree-validation.js`'s `autoclosing_children` and `is_void`):
+/// a start tag closes its direct parent only, and an ancestor's end tag closes an element that is no component,
+/// `svelte:` element or `slot` (its `RegularElement`).
+pub fn svelte(name: &str) -> Tag {
+    const P_CLOSERS: &[&str] = &[
+        "address",
+        "article",
+        "aside",
+        "blockquote",
+        "div",
+        "dl",
+        "fieldset",
+        "footer",
+        "form",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "header",
+        "hgroup",
+        "hr",
+        "main",
+        "menu",
+        "nav",
+        "ol",
+        "p",
+        "pre",
+        "section",
+        "table",
+        "ul",
+    ];
+    let closes = |closed_by| Tag { closed_by_parent: true, closed_by, ..Tag::default() };
+    match name {
+        _ if is_void(name) || matches!(name, "command" | "keygen") => {
+            Tag { void: true, ..Tag::default() }
+        }
+        "script" | "style" => {
+            Tag { content: Content::Raw, closed_by_parent: true, ..Tag::default() }
+        }
+        "textarea" => Tag {
+            content: Content::Escapable,
+            ignores_first_lf: true,
+            closed_by_parent: true,
+            ..Tag::default()
+        },
+        "pre" | "listing" => {
+            Tag { ignores_first_lf: true, closed_by_parent: true, ..Tag::default() }
+        }
+        "li" => closes(&["li"]),
+        "dt" | "dd" => closes(&["dt", "dd"]),
+        "rt" | "rp" => closes(&["rt", "rp"]),
+        "p" => closes(P_CLOSERS),
+        "optgroup" => closes(&["optgroup"]),
+        "option" => closes(&["option", "optgroup"]),
+        "thead" | "tbody" => closes(&["tbody", "tfoot"]),
+        "tfoot" => closes(&["tbody"]),
+        "tr" => closes(&["tr", "tbody"]),
+        "td" | "th" => closes(&["td", "th", "tr"]),
+        // A component's, a `svelte:` element's and a `slot`'s is no `RegularElement`
+        _ => Tag {
+            closed_by_parent: !(super::svelte::is_component_name(name)
+                || name.starts_with("svelte:")
+                || name == "slot"),
+            ..Tag::default()
+        },
+    }
+}
+
 /// A void element, by its lowercase name.
 pub fn is_void(lowercase: &str) -> bool {
     matches!(lowercase, void_names!())

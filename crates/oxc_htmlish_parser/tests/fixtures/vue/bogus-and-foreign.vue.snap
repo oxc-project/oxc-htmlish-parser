@@ -2,7 +2,7 @@
 source: crates/oxc_htmlish_parser/tests/ast.rs
 ---
 Root sfc=true
-  Element [1..9] "template" Html end_tag=[93..104] "</template>"
+  Element [1..9] "template" Html root_block end_tag=[93..104] "</template>"
     Text [10..13] "\n  " (nl|nl)
     Element [14..17] "svg" Svg end_tag=[29..35] "</svg>"
       Element [19..21] "br" Svg void no_end_tag span_end=22

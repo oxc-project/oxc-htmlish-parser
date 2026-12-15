@@ -13,13 +13,19 @@ use crate::{
     diagnostic::{Diagnostic, DiagnosticKind},
     span::{Span, span},
 };
-use astro::Place;
+use astro::{Chunk, Place};
+use js::{
+    Lexed, is_identifier_part as is_js_identifier_part,
+    is_identifier_start as is_js_identifier_start,
+};
 use tags::Tag;
 
 mod angular;
 mod astro;
 mod element;
+mod js;
 mod markup;
+mod svelte;
 mod tags;
 mod text;
 mod vue;
@@ -45,6 +51,12 @@ pub enum Dialect {
     /// Expressions (`{…}`) end where a JS lexer says, their markup parsed as children;
     /// fragments (`<>`), start-tag comments (`//` and `/* */`) and type arguments (`<C<T>>`) are read as JSX reads them.
     Astro,
+    /// A Svelte component, as its compiler reads it: a tag name and an end tag match as written, an element left open is an error,
+    /// `/>` closes any element, and a direct parent closes implicitly by Svelte's own table.
+    /// Every `<` starts markup and every `{` a tag (`{a}`, `{@html a}`, `{#if a}`), in text, in attribute values and in a `textarea`;
+    /// its JS ends where the JS lexer says, its parts split as its compiler splits them (`{#each xs as x, i (x.id)}`).
+    /// A root `script` and `style` hold raw text, closed as its compiler closes them.
+    Svelte,
 }
 
 pub struct Parser<'a> {
@@ -90,6 +102,7 @@ impl<'a> Parser<'a> {
             Dialect::Vue => Rules::VUE,
             Dialect::Angular => Rules::ANGULAR,
             Dialect::Astro => Rules::ASTRO,
+            Dialect::Svelte => Rules::SVELTE,
         };
         // About one node per 16 bytes: the median of 994 real-world HTML and Angular templates (vscode, mdn-content, ecosystem-ci).
         // Vue SFCs are sparser (a `<script>` is one text node); reserving too much costs less than growing in the arena.
@@ -105,8 +118,11 @@ impl<'a> Parser<'a> {
         loop {
             let mut builder = Builder::new(self.allocator, self.source, rules, self.options, nodes);
             match builder.run() {
-                Ok(()) => return Ok(Root { nodes: builder.nodes, sfc: rules.sfc }),
-                Err(Stop::Error(diagnostic)) => return Err(diagnostic),
+                Ok(()) => {
+                    let typescript = rules.svelte && svelte::typescript(self.source.as_bytes());
+                    return Ok(Root { nodes: builder.nodes, sfc: rules.sfc, typescript });
+                }
+                Err(Stop::Error(diagnostic)) => return Err(diagnostic.within(self.source)),
                 Err(Stop::Html) => {
                     // Start over in the same buffer, keeping only the document node
                     nodes = builder.nodes;
@@ -145,6 +161,14 @@ struct Rules {
     /// Astro's compiler's reading ([`Dialect::Astro`]): the frontmatter, expressions, JSX's fragments, start-tag comments and type arguments, `is:raw`,
     /// raw text closed at `</name` with anything after it, its attribute names and values, and `<?` as text.
     astro: bool,
+    /// Svelte's compiler's reading ([`Dialect::Svelte`]): its tags, blocks and attributes, its tag table and raw text.
+    svelte: bool,
+    /// An end tag matches a start tag's name as written, as Astro's and Svelte's compilers match them; otherwise case-insensitively.
+    exact_end_tags: bool,
+    /// An element left open at the end is an error, as Astro's and Svelte's compilers report it (`<p>a`).
+    unclosed_element_error: bool,
+    /// A comment may be one of the IE conditional ones Prettier recognizes; Svelte's compiler reads every comment alike.
+    conditional_comments: bool,
     /// A void element's end tag (`</br>`) is text, as Vue and Astro drop it (DIVERGENCES.md#void-element-end-tags).
     void_end_tag_text: bool,
     /// `<!-->` and `<!--->` are empty comments, as in the HTML tokenizer;
@@ -172,6 +196,10 @@ impl Rules {
         sfc: false,
         angular: false,
         astro: false,
+        svelte: false,
+        exact_end_tags: false,
+        unclosed_element_error: false,
+        conditional_comments: true,
         void_end_tag_text: false,
         abrupt_empty_comment: true,
         script_escapes: true,
@@ -188,6 +216,10 @@ impl Rules {
         sfc: true,
         angular: false,
         astro: false,
+        svelte: false,
+        exact_end_tags: false,
+        unclosed_element_error: false,
+        conditional_comments: true,
         void_end_tag_text: true,
         abrupt_empty_comment: true,
         script_escapes: true,
@@ -220,12 +252,30 @@ impl Rules {
         html: false,
         whatwg: false,
         astro: true,
+        exact_end_tags: true,
+        unclosed_element_error: true,
         void_end_tag_text: true,
         abrupt_empty_comment: false,
         script_escapes: false,
         self_close_any: true,
         htm_closing: false,
         end_tag_whitespace: true,
+        bang_comment_end: false,
+        ..Self::HTML
+    };
+
+    /// A comment closes at `-->` only, and `</` takes no whitespace before the name.
+    const SVELTE: Self = Self {
+        html: false,
+        whatwg: false,
+        svelte: true,
+        exact_end_tags: true,
+        unclosed_element_error: true,
+        conditional_comments: false,
+        abrupt_empty_comment: false,
+        script_escapes: false,
+        self_close_any: true,
+        htm_closing: false,
         bang_comment_end: false,
         ..Self::HTML
     };
@@ -308,19 +358,14 @@ fn trim_js(s: &str, (start, end): (usize, usize)) -> (usize, usize) {
     (start + lead, start + lead.max(trail))
 }
 
+/// The quote a value opened with `q` (`"` or `'`) is in.
+fn quote(q: u8) -> Quote {
+    if q == b'"' { Quote::Double } else { Quote::Single }
+}
+
 /// A letter, digit, `_` or `$`: what an Angular expression's identifier holds.
 fn is_identifier_part(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'_' | b'$')
-}
-
-/// A byte JS starts an identifier with, a non-ASCII one's included, as Astro's compiler reads a tag name.
-fn is_js_identifier_start(b: u8) -> bool {
-    b.is_ascii_alphabetic() || matches!(b, b'_' | b'$') || b >= 0x80
-}
-
-/// A byte of a JS identifier, a non-ASCII one's included.
-fn is_js_identifier_part(b: u8) -> bool {
-    is_identifier_part(b) || b >= 0x80
 }
 
 /// `<` followed by a letter, `/`, `!` or `?` at `at`: a tag, a comment, a declaration or a processing instruction starts
@@ -348,6 +393,9 @@ enum Braced {
     Node,
     /// A block under `ngNonBindable`, read as text from the offset: no node of its own, [`Open::id`] its parent.
     Text(usize),
+    /// A Svelte block's branch, the node at [`Open::id`], closed by the next branch's tag or the block's `{/…}`;
+    /// the block itself, below it, is [`Braced::Node`].
+    SvelteBranch,
 }
 
 struct Open<'a> {
@@ -409,6 +457,14 @@ impl<'a> Builder<'a> {
         if self.rules.astro && self.base_parent == NodeId::DOCUMENT {
             self.frontmatter();
         }
+        if self.rules.svelte {
+            while self.pos < self.bytes.len() {
+                self.svelte_text()?;
+                if self.pos < self.bytes.len() {
+                    self.svelte_markup()?;
+                }
+            }
+        }
         while self.pos < self.bytes.len() {
             // The text stops at markup, or at the end
             if !self.at_markup(self.pos) {
@@ -421,8 +477,8 @@ impl<'a> Builder<'a> {
         }
         while let Some(open) = self.stack.pop() {
             let (kind, start) = match open.braced {
-                // Astro's compiler reports it (`<p>a`)
-                Braced::No if self.rules.astro => (
+                // Astro's and Svelte's compilers report it (`<p>a`)
+                Braced::No if self.rules.unclosed_element_error => (
                     DiagnosticKind::UnclosedElement,
                     self.nodes[open.id.index()].span.start as usize,
                 ),
@@ -431,9 +487,17 @@ impl<'a> Builder<'a> {
                     continue;
                 }
                 Braced::Text(start) => (DiagnosticKind::UnclosedBlock, start),
+                // A branch reports its block
+                Braced::SvelteBranch => {
+                    let block = self.nodes[open.id.index()].parent.expect("in its block");
+                    (DiagnosticKind::UnclosedBlock, self.nodes[block.index()].span.start as usize)
+                }
                 Braced::Node => {
                     let node = &self.nodes[open.id.index()];
-                    let kind = if matches!(node.kind, NodeKind::AngularBlock(_)) {
+                    let kind = if matches!(
+                        node.kind,
+                        NodeKind::AngularBlock(_) | NodeKind::SvelteBlock(_)
+                    ) {
                         DiagnosticKind::UnclosedBlock
                     } else {
                         DiagnosticKind::InvalidIcu
@@ -575,6 +639,43 @@ impl<'a> Builder<'a> {
         self.bytes[at..].get(..pat.len()).is_some_and(|b| b.eq_ignore_ascii_case(pat.as_bytes()))
     }
 
+    // --- The JS lexer's (`js.rs`), over the bytes up to where the current parse stops
+
+    fn js_ws_len(&self, at: usize) -> usize {
+        js::ws_len(self.bytes, at)
+    }
+
+    fn skip_js_ws(&self, at: usize) -> usize {
+        js::skip_ws(self.bytes, at)
+    }
+
+    fn skip_js_word(&self, at: usize) -> usize {
+        js::skip_word(self.bytes, at)
+    }
+
+    fn skip_js_trivia(&self, at: usize) -> usize {
+        js::skip_trivia(self.bytes, at)
+    }
+
+    fn comment_end(&self, at: usize) -> Option<usize> {
+        js::comment_end(self.bytes, at)
+    }
+
+    /// The JS from `from` up to the `}` closing the `{` (or a template literal value's backtick) at `open` ([`js::lex`]);
+    /// `markup`: Astro's expression node, each markup chunk becoming its child; `None` reads no markup and tracks Svelte's split words.
+    fn js(&mut self, from: usize, open: usize, markup: Option<NodeId>) -> PResult<Lexed> {
+        let bytes = self.bytes;
+        let lexed =
+            js::lex(bytes, from, bytes[open] == b'`', markup.is_none(), |at| match markup {
+                Some(expression) if self.chunk_name(at).is_some() => {
+                    self.chunk(expression, at, Chunk::Js).map(Some)
+                }
+                _ => Ok(None),
+            })?;
+        lexed
+            .map_or_else(|| error(DiagnosticKind::UnterminatedExpression, span(open, open + 1)), Ok)
+    }
+
     /// `<` followed by what can start markup; any other `<` is text.
     /// A void element's end tag is text with `void_end_tag_text`; in Astro `<>` is a fragment, and `<?` text, as its compiler reads them.
     #[inline]
@@ -636,6 +737,9 @@ impl<'a> Builder<'a> {
             let content =
                 if lowercase == "title" && markup { Content::Normal } else { table.content };
             return Tag { content, ..Tag::default() };
+        }
+        if self.rules.svelte {
+            return tags::svelte(name);
         }
         // Vue and Astro: void tags and `pre` by exact name; no implicit closing.
         let exact = tags::html(name, false);
@@ -724,6 +828,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[expect(clippy::literal_string_with_formatting_args, reason = "Svelte's `{:else}`")]
     fn errors() {
         use DiagnosticKind::*;
         for (source, dialect, kind, at) in [
@@ -782,6 +887,60 @@ mod tests {
             ("{a && <p>x", Dialect::Astro, UnclosedElement, 6),
             ("<C<T>a", Dialect::Astro, UnterminatedStartTag, 0),
             ("<C<{a: '>'}", Dialect::Astro, UnterminatedStartTag, 0),
+            // Svelte: every `<` is markup, every `{` a tag
+            ("a < b", Dialect::Svelte, InvalidTagName, 2),
+            ("<?xml?>", Dialect::Svelte, InvalidTagName, 0),
+            ("<p>a", Dialect::Svelte, UnclosedElement, 0),
+            ("<div></ div>", Dialect::Svelte, UnexpectedEndTag, 5),
+            ("<div></div x>", Dialect::Svelte, UnexpectedEndTag, 5),
+            ("<br></br>", Dialect::Svelte, VoidEndTag, 4),
+            // A component closes by its end tag only; an element inside it by its ancestor's
+            ("<div><C></div>", Dialect::Svelte, UnexpectedEndTag, 8),
+            ("{#if a}<p>x{/if}", Dialect::Svelte, UnexpectedBlockClose, 11),
+            ("<div>{#if a}</div>{/if}", Dialect::Svelte, UnexpectedEndTag, 12),
+            ("{#if a}x", Dialect::Svelte, UnclosedBlock, 0),
+            ("{#if a}{/each}", Dialect::Svelte, UnexpectedBlockClose, 7),
+            ("{/}/.test(a)}", Dialect::Svelte, UnexpectedBlockClose, 0),
+            ("{:else}", Dialect::Svelte, UnexpectedBlockClose, 0),
+            ("{#if a}{:else}{:else}{/if}", Dialect::Svelte, InvalidTag, 14),
+            ("{#if a}{:else}{:else if b}{/if}", Dialect::Svelte, InvalidTag, 14),
+            ("{#if a}{:elseif b}{/if}", Dialect::Svelte, InvalidTag, 7),
+            ("{#each a}{:else if b}{/each}", Dialect::Svelte, InvalidTag, 9),
+            ("{#await a}{:then}{:then}{/await}", Dialect::Svelte, InvalidTag, 17),
+            ("{#await a then}{:then}{/await}", Dialect::Svelte, InvalidTag, 15),
+            ("{#await a}{:then }{/await}", Dialect::Svelte, InvalidTag, 10),
+            ("{#await p then (v)}{/await}", Dialect::Svelte, InvalidTag, 0),
+            ("{#iffy}", Dialect::Svelte, InvalidTag, 4),
+            ("{#if(a)}{/if}", Dialect::Svelte, InvalidTag, 4),
+            ("{#each}{/each}", Dialect::Svelte, InvalidTag, 6),
+            ("{#each xs as}{/each}", Dialect::Svelte, InvalidTag, 12),
+            ("{#each xs as x y}{/each}", Dialect::Svelte, InvalidTag, 0),
+            ("{#snippet f}{/snippet}", Dialect::Svelte, InvalidTag, 0),
+            ("{#snippet f(a}{/snippet}", Dialect::Svelte, InvalidTag, 0),
+            ("{}", Dialect::Svelte, InvalidTag, 0),
+            ("{ /* c */ }", Dialect::Svelte, InvalidTag, 0),
+            ("{@htm a}", Dialect::Svelte, InvalidTag, 0),
+            ("{@html(a)}", Dialect::Svelte, InvalidTag, 6),
+            ("{@const a}", Dialect::Svelte, InvalidTag, 0),
+            // Unbalanced template literals, deep: no recursion overflows
+            (&format!("{{#snippet f<{}", "`${".repeat(100_000)), Dialect::Svelte, InvalidTag, 0),
+            ("{var a = 1}", Dialect::Svelte, InvalidTag, 1),
+            ("{type A = B}", Dialect::Svelte, InvalidTag, 1),
+            ("{let a = 1; b}", Dialect::Svelte, InvalidTag, 0),
+            ("{let a = 1 /* c */}", Dialect::Svelte, InvalidTag, 0),
+            ("{a", Dialect::Svelte, UnterminatedExpression, 0),
+            ("<p a={b>", Dialect::Svelte, UnterminatedExpression, 5),
+            ("<p a=\"{#if b}\">", Dialect::Svelte, InvalidTag, 6),
+            ("<textarea>{@html a}</textarea>", Dialect::Svelte, InvalidTag, 10),
+            ("<p {}>", Dialect::Svelte, InvalidAttribute, 3),
+            ("<p {a.b}>", Dialect::Svelte, InvalidAttribute, 3),
+            ("<p on:click=\"f\">", Dialect::Svelte, InvalidAttribute, 12),
+            ("<p on:click=\" {f}\">", Dialect::Svelte, InvalidAttribute, 12),
+            ("<p on:={f}>", Dialect::Svelte, InvalidAttribute, 3),
+            ("<p a=>", Dialect::Svelte, InvalidAttribute, 5),
+            ("<p =a>", Dialect::Svelte, UnexpectedCharacterInTag, 3),
+            ("<script>a", Dialect::Svelte, UnterminatedRawText, 0),
+            ("<style>a {}</style x>", Dialect::Svelte, UnterminatedRawText, 0),
         ] {
             let allocator = Allocator::default();
             let diagnostic = Parser::new(&allocator, source, dialect).parse().unwrap_err();

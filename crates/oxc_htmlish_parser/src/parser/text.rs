@@ -252,7 +252,7 @@ impl Interpolation<'_> {
                     angular::character_reference(&bytes[at..]).map(|(char, _)| char)
                 }
                 Dialect::Vue => html_quote_reference(&bytes[at..]),
-                Dialect::Html | Dialect::Xhtml | Dialect::Astro => None,
+                Dialect::Html | Dialect::Xhtml | Dialect::Astro | Dialect::Svelte => None,
             };
             matches!(char, Some(b'"' | b'\''))
         })

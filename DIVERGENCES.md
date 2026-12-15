@@ -2,7 +2,7 @@
 
 The oracles and their norms are AGENTS.md's "The one rule":
 `angular-html-parser` for html (WHATWG the norm), `@vue/compiler-dom`'s SFC parse for vue, `@angular/compiler` for angular,
-`@astrojs/compiler-rs` for astro.
+`@astrojs/compiler-rs` for astro, `svelte/compiler` for svelte.
 
 Each entry is a place where we deliberately do not read as the oracle does: its heading names the concern, `Ours:` says what we do,
 and the rest what the oracle does and why, with the input that shows it.
@@ -475,6 +475,31 @@ HTML and Angular report it (the last section).
 `fixture: vue/compiler-readings.vue`, `fixture: astro/markup.astro`
 `runner: </br>`
 
+## Astro and Svelte
+
+### What the JS lexer cannot tell
+
+Ours: an error, or an expression whose code JS rejects, where the expression lexer reads a token as its compiler's parser does not:
+a `/` after a block's `}` is a division (`{(() => { if (a) {} /x}/.test(s) })()}`),
+a `<` in a type is markup (`{xs.map((f: <T>(x: T) => T) => <p/>)}`), and a keyword is one where it names a variable (`{yield < b}`).
+Astro's and Svelte's compilers parse the JS, which tells them apart.
+A `}` the lexer takes from a token the compiler reads (a regular expression's, as in the first) is one too many, so it ends the expression at an earlier `}`, the rest text (DIVERGENCES.md#a-brace-no-expression-takes; Svelte's text too):
+the compiler's parser has a bracket open there, so JS rejects the code.
+Svelte's tags split at what the lexer sees in no bracket (`{#each}`'s last `as`, `{#await}`'s first `then` or `catch`),
+which a misread bracket moves the same way: into code JS rejects.
+A split word comes where no operand goes, which a misjudged operand moves too.
+Nor does it tell a type argument's `<` or `,`, which Svelte's acorn reads: `{#each f<A, B>(x), i}` splits at the first `,`, into code JS rejects or an error.
+But a keyword naming a variable reads a division as a regular expression, which may take a line comment's `//` and end the expression at a `}` in it: another tree, not an error (`{yield /2 // }⏎}`);
+only `yield` and `await` can name one, which the strict module Astro compiles a component to reserves, so no file that builds does.
+No real file seen holds them.
+Svelte's tags hold no markup, so a division read as a regular expression there runs to the next `/` in the code, or reports one unterminated.
+Telling a block from an object as acorn's tokenizer does would misjudge a function's, a class's or a type's `}` without the grammar
+(`{async function() {} / <C/>}`, `{x as keyof {a: 1} / <C/>}`), reading the division after it as a regular expression,
+which runs to the next `/` and so takes the markup's (`<C/>`): another tree, not an error;
+a parser-level reader (the NOTE in `src/parser/astro.rs`) would read them all.
+`decided by: 3, cost`
+`fixture: astro/lexer-gaps.astro`, `fixture: astro/lexer-gaps-type.astro`, `fixture: astro/lexer-gaps-keyword.astro`, `fixture: svelte/lexer-gaps.svelte`
+
 ## Astro
 
 Most of the compiler's readings below are by-products of its parser (`withastro/oxc` at the pinned rev), not readings it means:
@@ -526,24 +551,6 @@ Reading so would drop the source from the output.
 `dialects.ts` reads a drop as the compiler's error, but a void element's end tag and the text after `<script/>`.
 `decided by: 4 (the shared reading; the compiler's would drop source)`
 `fixture: astro/stray-end-tag.astro`, `fixture: astro/unterminated-comment.astro`
-
-### What the JS lexer cannot tell
-
-Ours: an error, or an expression whose code JS rejects, where the expression lexer reads a token as its compiler's parser does not:
-a `/` after a block's `}` is a division (`{(() => { if (a) {} /x}/.test(s) })()}`),
-a `<` in a type is markup (`{xs.map((f: <T>(x: T) => T) => <p/>)}`), and a keyword is one where it names a variable (`{yield < b}`).
-Astro's compiler parses the JS, which tells them apart.
-A `}` the lexer takes from a token the compiler reads (a regular expression's, as in the first) is one too many, so it ends the expression at an earlier `}`, the rest text (DIVERGENCES.md#a-brace-no-expression-takes):
-the compiler's parser has a bracket open there, so JS rejects the code.
-But a keyword naming a variable reads a division as a regular expression, which may take a line comment's `//` and end the expression at a `}` in it: another tree, not an error (`{yield /2 // }⏎}`);
-only `yield` and `await` can name one, which the strict module Astro compiles a component to reserves, so no file that builds does.
-No real file seen holds them.
-Telling a block from an object as acorn's tokenizer does would misjudge a function's, a class's or a type's `}` without the grammar
-(`{async function() {} / <C/>}`, `{x as keyof {a: 1} / <C/>}`), reading the division after it as a regular expression,
-which runs to the next `/` and so takes the markup's (`<C/>`): another tree, not an error;
-a parser-level reader (the NOTE in `src/parser/astro.rs`) would read them all.
-`decided by: 3, cost`
-`fixture: astro/lexer-gaps.astro`, `fixture: astro/lexer-gaps-type.astro`, `fixture: astro/lexer-gaps-keyword.astro`
 
 ### Quotes and slashes in start tags
 
@@ -607,10 +614,87 @@ A printer prints the end tag `</script>`, which would turn the text into the tag
 `fixture: astro/raw-text-end-tag.astro`
 `runner: < or / in a raw end tag`
 
+## Svelte
+
+### How Svelte's AST holds a node
+
+Ours: every node where it is written: a root `script` and `style` and `<svelte:options>` among the root's children,
+a block's branches as its children, `{:else if}` one of them, a doctype as a doctype, `svelte:element`'s and `svelte:component`'s `this` among their attributes,
+the source's trailing whitespace in its last text, and a tag's code with the parentheses and comments around it.
+Svelte's compiler puts a root script, style and `<svelte:options>` apart (`instance`, `module`, `css`, `options`), holds each branch's content as a field of the block (`consequent`, `fallback`, `then`), nesting an `{:else if}` in the `{:else}` before it,
+reads `<!doctype html>` as a void element named `!doctype` with an attribute `html`, takes `this` out of the attributes,
+parses the source with its trailing whitespace trimmed, gives an empty `script` or `style` an empty text, and leaves an expression's parentheses and the comments around it out of its node.
+`dialects.ts` puts each back where it was written.
+`decided by: representation`
+`fixture: svelte/attributes.svelte`, `fixture: svelte/blocks.svelte`, `fixture: svelte/elements.svelte`
+
+### A number's type annotation read as a call in `{#each}`
+
+Ours: `{#each xs as x: -1 (x)}` is the pattern `x: -1` and the key `x`, as rsvelte (another reader of Svelte) reads it:
+a `(` after a type's number starts the key, as after a name.
+Svelte's compiler reads the pattern `x: -1 (x)` and no key: its acorn-typescript reads the `-` literal type's operand as an expression
+(`parseMaybeUnary`), taking `1 (x)` as a call, and `read_type_annotation` takes that end, an accident.
+Printed as written, the output reads to the compiler as the input did.
+`decided by: 4 (rsvelte's reading, where the compiler's is an accident of its TypeScript parser)`
+`fixture: svelte/typescript.svelte`
+
+### How a root style closes
+
+Ours: a root `style` closes at its first `</style`, which whitespace and `>` must follow, whatever its language (`lang`),
+as HTML's raw text and `prettier-plugin-svelte`'s cut (`snipTagContent`) end; with no such end, an error.
+Svelte's compiler parses every root style as CSS, `lang` aside, and closes it at the first `</style` between its rules,
+the whitespace and `>` after it optional (`read_style`'s `parser.read(/\s*>/y)`, whose result it does not check):
+`<style>p::after { content: "</style>"; }</style>` is one style, `<style>a{}</style!>x` a style and the text `!>x`.
+Reading its CSS would take a lexer for every language a `lang` names, which a build's preprocessor turns into CSS first
+(SCSS's `//` comments: read as CSS, a quote in one runs a string past the style's end), and the compiler's own parse rejects that source;
+reading the `>` as optional would make a printer add one the source lacks to what is likely a typo, and the AST hold an end tag with no `>`.
+No real file seen holds either (684 root styles the compiler parses close where ours do).
+`decided by: 3, cost`
+`fixture: svelte/style-end-in-css.svelte`, `fixture: svelte/style-end-tag.svelte`, `fixture: svelte/style-lang.svelte`
+`runner: root style closed at its first </style`
+
+### An unclosed quote in a root script's or style's attribute
+
+Ours: an error, as in every other attribute (Svelte's too): `<style lang="scss{>` reports the value unterminated.
+Svelte's compiler reads a root `script`'s and `style`'s attributes statically (`read_static_attribute`), whose value pattern
+(`"([^"]*)"|'([^'])*'|([^>\s]+)`) falls back to an unquoted one: `"scss{` up to the `>`, which it then reads as quoted, dropping its first and last character (`scss`).
+A by-product of its pattern, on a value no build means; an elsewhere-unterminated quote is an error in its other readers.
+No real file seen holds one.
+`decided by: 3, cost`
+`fixture: svelte/root-attribute-quote.svelte`
+`runner: unclosed quote in a root attribute`
+
+### A slot in a declarative shadow root
+
+Ours: a `<slot>` is Svelte's slot everywhere, which an ancestor's end tag does not close:
+`<template shadowrootmode="open"><slot></template>` is an error.
+Svelte's compiler reads one inside an element with a `shadowrootmode` attribute as an HTML element (`parent_is_shadowroot_template`), which the `</template>` closes.
+Reading so would take each `slot`'s ancestors at its start tag; a declarative shadow root in a component is rare, and none seen leaves its slot open
+(one real file in 10,696 holds one, `<slot></slot>`).
+`decided by: 3, cost`
+`fixture: svelte/shadow-root-slot.svelte`
+`runner: open slot in a shadow root`
+
+### Elements named with an exclamation mark
+
+Ours: what `<!` opens but a comment and a doctype, and `</!`, is a bogus comment up to its `>`, as in every other dialect and the HTML tokenizer
+(`<!x>`, the `</!x>` closing it, `<![CDATA[a]]>`); `<!doctype` and anything after it a doctype (`<!doctypehtml>` too; DIVERGENCES.md#how-sveltes-ast-holds-a-node).
+Svelte's compiler reads `<!` and letters as an element's name (`regex_doctype_name`): `<!x>a</!x>` is an element `!x` holding `a`,
+closed by `</!x>` or an ancestor's end tag, `<!doctypehtml>` too (a doctype to the page); only `!doctype`, in any case, is void, and it reports `<![CDATA[` and a lone `</!x>`.
+It means the name for a doctype; the others are its by-product, which it writes into the page as it read them (`<p><!x>a</p>` compiles to `<p><!x>a</!x></p>`, a doctype to `<!doctype html=""/>`):
+the page's HTML parser reads them as bogus comments around the text, ours, and what renders of static content
+(with a dynamic part, `<!x {a}>` or `<!x>{a}</!x>`, the compiled code addresses an element the page holds as a comment).
+What it reports instead, and so writes nothing of (`<![CDATA[`, a lone `</!x>`, `<!x>` or `<!doctypehtml>` left open), reads as the other dialects read it.
+Printed as written, the output reads to the compiler as the input did. `dialects.ts` reads its element as the page does,
+but where the element holds what HTML's implicit closing reads otherwise (`<p><!x><dl>`: the page's `<dl>` closes the `p`, as ours does).
+`decided by: 2 (a by-product it writes into the page, whose HTML parser is the norm there: AGENTS.md "The one rule"), 4 for what it reports (the HTML tokenizer's, the other dialects' reading)`
+`fixture: svelte/bang-element.svelte`
+`runner: element named !x`
+
 ## Kept: the oracles over the norm
 
 Not divergences: places where the oracle reads against the norm and we keep its reading, recorded so that they are not reopened.
-Svelte's readings are noted for the dialect to come.
+Svelte's readings are noted too.
 
 ### Raw text elements that hold markup
 
@@ -627,7 +711,7 @@ Svelte and Astro read markup too.
 Ours: the section is kept whole, as `angular-html-parser` (and Angular's compiler) does.
 Browsers read `<![CDATA[a>b]]>` outside SVG and MathML as a bogus comment up to the first `>`, then text:
 the cut would leave the rest as text a printer re-spaces.
-Vue and Svelte report it.
+Vue reports it, and Svelte, whose page reads it as a bogus comment, which ours reads (DIVERGENCES.md#elements-named-with-an-exclamation-mark).
 `decided by: 2 (intent: explicit CDATA lexing, in Angular's compiler too)`
 `fixture: html/markup.html`
 

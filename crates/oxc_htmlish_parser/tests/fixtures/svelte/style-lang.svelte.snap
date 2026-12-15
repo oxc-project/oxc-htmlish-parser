@@ -1,0 +1,8 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root typescript=false
+  Element [1..6] "style" Html raw root_block end_tag=[54..62] "</style>"
+    @[7..11] "lang" =" [13..17] "scss"
+    Text [19..54] "\n  // it's a comment\n  a { b: c; }\n" (nl|nl) content=[22..53] "// it's a comment\n  a { b: c; }"
+  Text [62..63] "\n" (nl|nl)

@@ -1,6 +1,6 @@
 //! Elements: start and end tags, attributes, raw text content.
 
-use memchr::memchr2;
+use memchr::{memchr, memchr2};
 
 use oxc_allocator::ArenaBox;
 
@@ -12,12 +12,22 @@ impl<'a> Builder<'a> {
         // htm's `<//>` closes the innermost element; its name is the `/`
         let htm = self.rules.htm_closing && self.byte(start + 2) == Some(b'/');
         let name_start = self.end_tag_name_start(start);
-        let name_end = if htm { start + 3 } else { self.tag_name_end(name_start) };
+        let name_end = if htm {
+            start + 3
+        } else if self.rules.svelte {
+            self.svelte_name_end(name_start, false)
+        } else {
+            self.tag_name_end(name_start)
+        };
         // As in the HTML tokenizer, the tag runs to its first `>`;
         // what follows the name is ignored (DIVERGENCES.md#end-tag-with-attributes).
         let Some(gt) = self.find(name_end, self.bytes.len(), b">") else {
             return error(DiagnosticKind::UnterminatedEndTag, span(start, self.bytes.len()));
         };
+        // Svelte's compiler reads a name, whitespace and the `>`
+        if self.rules.svelte && (name_end == name_start || self.skip_js_ws(name_end) != gt) {
+            return error(DiagnosticKind::UnexpectedEndTag, span(start, gt + 1));
+        }
         self.pos = gt + 1;
         let tag = EndTag {
             span: span(start, self.pos),
@@ -40,7 +50,7 @@ impl<'a> Builder<'a> {
             self.stack.iter().rposition(|open| {
                 open.braced == Braced::No && self.is_template_placeholder(open.name)
             })
-        } else if self.rules.astro {
+        } else if self.rules.exact_end_tags {
             self.stack.iter().rposition(|open| open.braced == Braced::No && open.name == name)
         } else {
             self.stack
@@ -130,11 +140,21 @@ impl<'a> Builder<'a> {
                 end += 1;
             }
             end
+        } else if self.rules.svelte {
+            self.svelte_name_end(name_start, false)
         } else {
             self.tag_name_end(name_start)
         };
         let name = span(name_start, name_end);
         let name_str = name.slice(self.source);
+        if self.rules.svelte && !svelte::is_name(name_str) {
+            return error(DiagnosticKind::InvalidTagName, span(start, name_end.max(start + 1)));
+        }
+        // Svelte: a root `script` or `style`, whose attributes are static (no `{}`, no comments) and whose content it closes its own way
+        let svelte_root_raw = self.rules.svelte
+            && self.stack.is_empty()
+            && self.base_parent == NodeId::DOCUMENT
+            && matches!(name_str, "script" | "style");
         if self.at_sfc_root() && name_str.eq_ignore_ascii_case("html") {
             return Err(Stop::Html);
         }
@@ -156,48 +176,52 @@ impl<'a> Builder<'a> {
             written = span(name_start, end);
             at = self.skip_tag_ws(end);
         }
-        let self_closing = loop {
-            match self.byte(at) {
-                None => return error(DiagnosticKind::UnterminatedStartTag, span(start, at)),
-                Some(b'>') => {
-                    at += 1;
-                    break false;
-                }
-                Some(b'/') if self.byte(at + 1) == Some(b'>') => {
-                    at += 2;
-                    break true;
-                }
-                Some(b'/')
-                    if (self.rules.angular || self.rules.astro)
-                        && matches!(self.byte(at + 1), Some(b'/' | b'*')) =>
-                {
-                    let comment = self.start_tag_comment(start, at)?;
-                    at = self.skip_tag_ws(comment.name.end as usize);
-                    attributes.push(comment);
-                }
-                // Vue's SFC tokenizer ends a start tag at `</` where an attribute could start (`<C a="b"</C>`)
-                Some(b'<') if self.rules.sfc && self.byte(at + 1) == Some(b'/') => break false,
-                // A quote where an attribute name starts is a template's expression leaking out of a value
-                // (`content="{{ f("-") }}"`): a printer would re-space it (DIVERGENCES.md#quotes-in-attribute-names).
-                // Vue's SFC tokenizer reads it as the name's first character.
-                Some(b) if b == b'/' || (!self.rules.sfc && matches!(b, b'"' | b'\'')) => {
-                    return error(DiagnosticKind::UnexpectedCharacterInTag, span(at, at + 1));
-                }
-                // A spread or shorthand attribute (`{...a}`, `{a}`)
-                Some(b'{') if self.rules.astro => {
-                    let (id, close, spread) = self.expression(at, Place::Nameless)?;
-                    let kind = if spread {
-                        AttributeKind::AstroSpread(id)
-                    } else {
-                        AttributeKind::AstroExpression(id)
-                    };
-                    attributes.push(Attribute { name: span(at, close + 1), value: None, kind });
-                    at = self.skip_tag_ws(close + 1);
-                }
-                Some(_) => {
-                    let attribute = self.attribute(at)?;
-                    at = self.skip_tag_ws(attribute.span().end as usize);
-                    attributes.push(attribute);
+        let self_closing = if self.rules.svelte {
+            self.svelte_attributes(start, &mut at, &mut attributes, svelte_root_raw)?
+        } else {
+            loop {
+                match self.byte(at) {
+                    None => return error(DiagnosticKind::UnterminatedStartTag, span(start, at)),
+                    Some(b'>') => {
+                        at += 1;
+                        break false;
+                    }
+                    Some(b'/') if self.byte(at + 1) == Some(b'>') => {
+                        at += 2;
+                        break true;
+                    }
+                    Some(b'/')
+                        if (self.rules.angular || self.rules.astro)
+                            && matches!(self.byte(at + 1), Some(b'/' | b'*')) =>
+                    {
+                        let comment = self.start_tag_comment(start, at)?;
+                        at = self.skip_tag_ws(comment.name.end as usize);
+                        attributes.push(comment);
+                    }
+                    // Vue's SFC tokenizer ends a start tag at `</` where an attribute could start (`<C a="b"</C>`)
+                    Some(b'<') if self.rules.sfc && self.byte(at + 1) == Some(b'/') => break false,
+                    // A quote where an attribute name starts is a template's expression leaking out of a value
+                    // (`content="{{ f("-") }}"`): a printer would re-space it (DIVERGENCES.md#quotes-in-attribute-names).
+                    // Vue's SFC tokenizer reads it as the name's first character.
+                    Some(b) if b == b'/' || (!self.rules.sfc && matches!(b, b'"' | b'\'')) => {
+                        return error(DiagnosticKind::UnexpectedCharacterInTag, span(at, at + 1));
+                    }
+                    // A spread or shorthand attribute (`{...a}`, `{a}`)
+                    Some(b'{') if self.rules.astro => {
+                        let (id, close, spread) = self.expression(at, Place::Nameless)?;
+                        let kind = if spread {
+                            AttributeKind::AstroSpread(id)
+                        } else {
+                            AttributeKind::AstroExpression(id)
+                        };
+                        attributes.push(Attribute { name: span(at, close + 1), value: None, kind });
+                        at = self.skip_tag_ws(close + 1);
+                    }
+                    Some(_) => {
+                        let attribute = self.attribute(at)?;
+                        at = self.skip_tag_ws(attribute.span().end as usize);
+                        attributes.push(attribute);
+                    }
                 }
             }
         };
@@ -301,16 +325,19 @@ impl<'a> Builder<'a> {
             tag.content
         };
 
-        let astro = if !self.rules.astro {
-            AstroElement::Html
-        } else if AstroElement::is_component_name(key) {
-            AstroElement::Component
-        } else if key == "slot"
+        let kind = if sfc_block || svelte_root_raw {
+            ElementKind::RootBlock
+        } else if self.rules.svelte && svelte::renders_component(key) {
+            ElementKind::Component
+        } else if self.rules.astro
+            && key == "slot"
             && !attributes.iter().any(|a| a.name.slice(self.source) == "is:inline")
         {
-            AstroElement::Slot
+            ElementKind::AstroSlot
+        } else if self.rules.astro {
+            ElementKind::astro_name(key)
         } else {
-            AstroElement::Html
+            ElementKind::Html
         };
 
         let tag_span = span(start, at);
@@ -323,7 +350,7 @@ impl<'a> Builder<'a> {
             self_closing,
             void: tag.void,
             content,
-            astro,
+            kind,
             ignores_first_lf: tag.ignores_first_lf,
             leading_lf: false,
             end_tag: None,
@@ -365,6 +392,10 @@ impl<'a> Builder<'a> {
         self.stack.push(open);
         match content {
             Content::Normal => Ok(()),
+            Content::Escapable if self.rules.svelte => self.svelte_textarea(tag_span),
+            Content::Raw if self.rules.svelte => {
+                self.svelte_raw_text(tag_span, name_str, svelte_root_raw)
+            }
             // A Vue SFC block is read by Vue's SFC parser, and Angular's by its compiler, not a browser
             Content::Raw => {
                 let script = !sfc_block && self.rules.script_escapes && lowercase == "script";
@@ -377,11 +408,13 @@ impl<'a> Builder<'a> {
     /// Angular and Astro: a comment where an attribute could start in the start tag at `tag_start`, `at` at its `/`:
     /// `//` up to the line break, which it may run past the `>` to (`<div a // c>`), its trailing whitespace left out;
     /// `/*` through `*/`.
-    fn start_tag_comment(&self, tag_start: usize, at: usize) -> PResult<Attribute<'a>> {
+    pub(super) fn start_tag_comment(&self, tag_start: usize, at: usize) -> PResult<Attribute<'a>> {
         let line = self.bytes[at + 1] == b'/';
         let end = if line {
-            // Astro's at a JS line terminator, as in its expressions
-            let line_end = if self.rules.astro {
+            // Astro's at a JS line terminator, as in its expressions; Svelte's at a `\n` only
+            let line_end = if self.rules.svelte {
+                memchr(b'\n', &self.bytes[at + 2..]).map_or(self.bytes.len(), |i| at + 2 + i)
+            } else if self.rules.astro {
                 self.comment_end(at).unwrap_or(self.bytes.len())
             } else {
                 let rest = &self.bytes[at + 2..];
@@ -470,7 +503,7 @@ impl<'a> Builder<'a> {
                     span(value_start, self.bytes.len()),
                 );
             };
-            let quote = if q == b'"' { Quote::Double } else { Quote::Single };
+            let quote = quote(q);
             AttributeValue { span: span(value_start + 1, close), quote }
         } else {
             // Browsers (and Vue) end an unquoted value at whitespace or `>` only: `href=/a/b` and `src=a.png/` keep their slashes.
@@ -596,7 +629,7 @@ impl<'a> Builder<'a> {
     }
 
     /// `[from, gt)` trimmed, when anything is left.
-    fn ignored(&self, from: usize, gt: usize) -> Option<Span> {
+    pub(super) fn ignored(&self, from: usize, gt: usize) -> Option<Span> {
         Some(self.trimmed(from, gt)).filter(|span| !span.is_empty())
     }
 }
