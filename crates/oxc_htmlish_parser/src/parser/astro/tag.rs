@@ -1,4 +1,5 @@
-//! Astro's start tags, attributes and raw text, as its compiler reads them: JSX's names, type arguments and start-tag comments,
+//! Astro's markup, start tags, attributes and raw text, as its compiler reads them:
+//! JSX's fragments, names, type arguments and comments in tags,
 //! expressions in attributes (`a={b}`, ``a=`b` ``, `{...a}`), and raw text closed at `</name` with anything after it.
 
 use memchr::memchr2;
@@ -6,6 +7,62 @@ use memchr::memchr2;
 use super::*;
 
 impl<'a> Builder<'a> {
+    /// `<` followed by what can start markup, as at [`Self::at_markup`] but that `<>` is a fragment and `<?` text,
+    /// as its compiler reads them.
+    #[inline]
+    pub(in crate::parser) fn astro_at_markup(&self, at: usize) -> bool {
+        (is_tag_start(self.bytes, at)
+            && !(self.byte(at + 1) == Some(b'/') && self.astro_at_void_end_tag(at))
+            && self.byte(at + 1) != Some(b'?'))
+            || self.bytes[at..].starts_with(b"<>")
+    }
+
+    /// The end tag at `at` (`</`) closes a void element, which makes it text (DIVERGENCES.md#void-element-end-tags).
+    #[inline(never)]
+    fn astro_at_void_end_tag(&self, at: usize) -> bool {
+        self.void_end_tag(self.astro_end_tag_name_start(at))
+    }
+
+    /// Where an end tag's name starts after the `<` at `start`: past whitespace and JS comments, before the `/` and after it
+    /// (`</ /* c */ p>`, `<// c⏎/p>`), as JSX reads them.
+    fn astro_end_tag_name_start(&self, start: usize) -> usize {
+        let slash = self.skip_js_trivia(start + 1);
+        if self.byte(slash) == Some(b'/') { self.skip_js_trivia(slash + 1) } else { slash }
+    }
+
+    /// The markup at `pos`, where [`Self::astro_at_markup`] holds.
+    pub(in crate::parser) fn astro_markup(&mut self) -> PResult<()> {
+        let start = self.pos;
+        match self.bytes[start + 1] {
+            b'/' => {
+                // Astro's compiler reads JS comments before a name or the end tag's `/` as JSX does
+                // (`</* c */p>`, `<// c⏎p>`, `<// c⏎/p>`)
+                let comment = matches!(self.byte(start + 2), Some(b'/' | b'*'));
+                let slash = self.skip_js_trivia(start + 1);
+                if self.byte(slash) != Some(b'/') {
+                    return self.start_tag(slash);
+                }
+                let name_start = self.skip_js_trivia(slash + 1);
+                // As in the HTML tokenizer, `</` without a name is a bogus comment (`</3>`),
+                // but a name JS starts an identifier with (`</日本>`)
+                if !comment
+                    && self
+                        .byte(name_start)
+                        .is_some_and(|b| !is_js_identifier_start(b) && b != b'>')
+                {
+                    self.bogus_comment(2)
+                } else {
+                    self.end_tag(name_start)
+                }
+            }
+            b'!' if self.starts_with_ci(start, "<!--") => self.comment(),
+            // CDATA reads as any `<!` (DIVERGENCES.md#bogus-comments-and-cdata-in-astro)
+            b'!' if self.starts_with_ci(start, "<!doctype") => self.doctype(),
+            b'!' => self.bogus_comment(2),
+            _ => self.start_tag(start + 1),
+        }
+    }
+
     /// Where the start tag's name at `at` ends.
     /// Astro's compiler reads a name of a JSX identifier's characters and `.`, `-` (`a.b`, `a-b`, `a$b`, `aé`):
     /// it ends at JS whitespace and at any other ASCII character, where an attribute or type arguments start

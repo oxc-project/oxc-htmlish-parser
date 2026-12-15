@@ -1,4 +1,4 @@
-//! Astro's frontmatter and expressions.
+//! Astro's frontmatter, text and expressions; its tags in `tag.rs`.
 //!
 //! - The frontmatter, found as its compiler finds it (`scan_astro_frontmatter` of withastro/oxc's `astro/parse.rs`):
 //!   the first `---` before any `<`, `{` or `}` opens it, wherever it is on its line,
@@ -15,6 +15,8 @@
 //!   (none yet: a follow-up on the first).
 //!
 //! It is taken only for a reported misread that needs the grammar (AGENTS.md#scope).
+
+use memchr::{memchr, memchr3};
 
 use super::*;
 
@@ -41,6 +43,84 @@ pub(super) enum Chunk {
 }
 
 impl Builder<'_> {
+    /// The nodes up to the end: the frontmatter first in the document, then text and markup.
+    pub(super) fn astro_children(&mut self) -> PResult<()> {
+        if self.base_parent == NodeId::DOCUMENT {
+            self.frontmatter();
+        }
+        while self.pos < self.bytes.len() {
+            // The text stops at markup, or at the end
+            if !self.astro_at_markup(self.pos) {
+                self.astro_text(self.bytes.len())?;
+                if self.pos == self.bytes.len() {
+                    break;
+                }
+            }
+            self.astro_markup()?;
+        }
+        Ok(())
+    }
+
+    /// Text from `pos` up to `limit` or the next markup, split at expressions.
+    /// Braces are text under a `math`, where its compiler reads them as text, and right after one's end tag, up to a `<`;
+    /// in an expression's markup, a `}` ends the text.
+    fn astro_text(&mut self, limit: usize) -> PResult<()> {
+        let braces_from = if self.context().math {
+            limit
+        } else if self.after_math_end() {
+            memchr(b'<', &self.bytes[self.pos..limit]).map_or(limit, |i| self.pos + i)
+        } else {
+            self.pos
+        };
+        let mut start = self.pos;
+        while self.pos < limit {
+            let Some(i) = memchr3(b'<', b'{', b'}', &self.bytes[self.pos..limit]) else {
+                self.pos = limit;
+                break;
+            };
+            self.pos += i;
+            match self.bytes[self.pos] {
+                b'<' => {
+                    if self.astro_at_markup(self.pos) {
+                        break;
+                    }
+                    self.pos += 1;
+                }
+                _ if self.pos < braces_from => self.pos += 1,
+                b'{' => {
+                    self.push_text(start, self.pos);
+                    let (_, close, _) = self.expression(self.pos, Place::Child)?;
+                    self.pos = close + 1;
+                    start = self.pos;
+                    // A chunk's own child: its end is the chunk's to tell (the whitespace before a `}` is code)
+                    if matches!(self.nodes[self.parent().index()].kind, NodeKind::AstroChunk) {
+                        break;
+                    }
+                }
+                // In an expression's markup, the caller's to read: the expression's end, or an error;
+                // text elsewhere (DIVERGENCES.md#a-brace-no-expression-takes)
+                _ => {
+                    if matches!(self.nodes[self.base_parent.index()].kind, NodeKind::AstroChunk) {
+                        break;
+                    }
+                    self.pos += 1;
+                }
+            }
+        }
+        self.push_text(start, self.pos);
+        Ok(())
+    }
+
+    /// The last node before `pos` is a `math` element's end tag.
+    fn after_math_end(&self) -> bool {
+        self.nodes[self.parent().index()].last_child.is_some_and(|last| {
+            let node = &self.nodes[last.index()];
+            node.span.end as usize == self.pos
+                && matches!(&node.kind, NodeKind::Element(el)
+                    if el.key == "math" && el.end_tag.is_some() && el.content == Content::Normal)
+        })
+    }
+
     /// The frontmatter as the first node, after the text before its opening fence, if any.
     pub(super) fn frontmatter(&mut self) {
         let Some((open, close)) = fences(self.bytes) else { return };
@@ -200,7 +280,7 @@ impl Builder<'_> {
                 }
                 // A tag markup does not start but JSX does (`<日本>`, `< p>`)
                 if let Some(name) = self.chunk_name(self.pos)
-                    && !self.at_markup(self.pos)
+                    && !self.astro_at_markup(self.pos)
                 {
                     self.start_tag(name)?;
                     continue;
@@ -211,8 +291,8 @@ impl Builder<'_> {
                 Some(b'}') => {
                     return error(DiagnosticKind::UnexpectedBrace, span(self.pos, self.pos + 1));
                 }
-                _ if self.at_markup(self.pos) => self.markup()?,
-                _ => self.text(self.bytes.len(), true)?,
+                _ if self.astro_at_markup(self.pos) => self.astro_markup()?,
+                _ => self.astro_text(self.bytes.len())?,
             }
         }
         match self.stack.last() {

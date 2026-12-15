@@ -13,7 +13,7 @@ use crate::{
     diagnostic::{Diagnostic, DiagnosticKind},
     span::{Span, span},
 };
-use astro::{Chunk, Place};
+use astro::Chunk;
 use js::{
     Lexed, is_identifier_part as is_js_identifier_part,
     is_identifier_start as is_js_identifier_start,
@@ -454,8 +454,8 @@ impl<'a> Builder<'a> {
     }
 
     fn run(&mut self) -> PResult<()> {
-        if self.rules.astro && self.base_parent == NodeId::DOCUMENT {
-            self.frontmatter();
+        if self.rules.astro {
+            self.astro_children()?;
         }
         if self.rules.svelte {
             while self.pos < self.bytes.len() {
@@ -607,16 +607,8 @@ impl<'a> Builder<'a> {
 
     /// Where an end tag's name starts after `</` at `start`:
     /// right there, as in the HTML tokenizer; past whitespace, as Vue's and Angular's compilers read it (DIVERGENCES.md#end-tag-after-whitespace).
-    /// In Astro past JS comments too, before the `/` and after it (`</ /* c */ p>`, `<// c⏎/p>`), as JSX reads them.
     fn end_tag_name_start(&self, start: usize) -> usize {
-        if self.rules.astro {
-            let slash = self.skip_js_trivia(start + 1);
-            if self.byte(slash) == Some(b'/') { self.skip_js_trivia(slash + 1) } else { slash }
-        } else if self.rules.end_tag_whitespace {
-            self.skip_ws(start + 2)
-        } else {
-            start + 2
-        }
+        if self.rules.end_tag_whitespace { self.skip_ws(start + 2) } else { start + 2 }
     }
 
     /// The offset of `pat` in `[from, limit)`.
@@ -670,24 +662,25 @@ impl<'a> Builder<'a> {
             .map_or_else(|| error(DiagnosticKind::UnterminatedExpression, span(open, open + 1)), Ok)
     }
 
-    /// `<` followed by what can start markup; any other `<` is text.
-    /// A void element's end tag is text with `void_end_tag_text`; in Astro `<>` is a fragment, and `<?` text, as its compiler reads them.
+    /// `<` followed by what can start markup; any other `<` is text (Astro's: [`Self::astro_at_markup`]).
+    /// A void element's end tag is text with `void_end_tag_text`.
     #[inline]
     fn at_markup(&self, at: usize) -> bool {
-        // The fragment's test last: ahead of the chain, it stops `at_markup` inlining
-        (is_tag_start(self.bytes, at)
+        is_tag_start(self.bytes, at)
             && !(self.rules.void_end_tag_text
                 && self.byte(at + 1) == Some(b'/')
                 && self.at_void_end_tag(at))
             && !(self.rules.angular && self.at_prefix_without_name(at))
-            && !(self.rules.astro && self.byte(at + 1) == Some(b'?')))
-            || (self.rules.astro && self.bytes[at..].starts_with(b"<>"))
     }
 
     /// The end tag at `at` (`</`) closes a void element.
     #[inline(never)]
     fn at_void_end_tag(&self, at: usize) -> bool {
-        let name_start = self.end_tag_name_start(at);
+        self.void_end_tag(self.end_tag_name_start(at))
+    }
+
+    /// The end tag whose name starts at `name_start` closes a void element.
+    fn void_end_tag(&self, name_start: usize) -> bool {
         tags::is_void(&self.source[name_start..self.tag_name_end(name_start)])
     }
 

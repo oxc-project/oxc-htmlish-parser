@@ -7,11 +7,11 @@ use oxc_allocator::ArenaBox;
 use super::*;
 
 impl<'a> Builder<'a> {
-    pub(super) fn end_tag(&mut self) -> PResult<()> {
+    /// The end tag at `pos`, its name at `name_start`: right after the `</`, but past whitespace and Astro's comments.
+    pub(super) fn end_tag(&mut self, name_start: usize) -> PResult<()> {
         let start = self.pos;
         // htm's `<//>` closes the innermost element; its name is the `/`
         let htm = self.rules.htm_closing && self.byte(start + 2) == Some(b'/');
-        let name_start = self.end_tag_name_start(start);
         let name_end = if htm {
             start + 3
         } else if self.rules.svelte {
