@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.20](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.19...oxc-htmlish-parser-v0.0.20) - 2026-12-15
+
+### Added
+
+- *(svelte)* [**breaking**] parse Svelte components ([#82](https://github.com/oxc-project/oxc-htmlish-parser/pull/82))
+
 ## [0.0.19](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.18...oxc-htmlish-parser-v0.0.19) - 2026-12-14
 
 ### Added
