@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.21](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.20...oxc-htmlish-parser-v0.0.21) - 2026-12-17
+
+### Added
+
+- [**breaking**] read Svelte's module script, `preserveWhitespace` and root-only meta elements, and tell JS facts in `js` ([#86](https://github.com/oxc-project/oxc-htmlish-parser/pull/86))
+- *(angular)* [**breaking**] tell the blocks Angular connects to a primary one ([#87](https://github.com/oxc-project/oxc-htmlish-parser/pull/87))
+
+### Other
+
+- *(astro)* read Astro's markup, tags and text in `astro/` ([#84](https://github.com/oxc-project/oxc-htmlish-parser/pull/84))
+
 ## [0.0.20](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.19...oxc-htmlish-parser-v0.0.20) - 2026-12-15
 
 ### Added
