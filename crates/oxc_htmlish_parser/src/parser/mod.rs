@@ -119,8 +119,12 @@ impl<'a> Parser<'a> {
             let mut builder = Builder::new(self.allocator, self.source, rules, self.options, nodes);
             match builder.run() {
                 Ok(()) => {
+                    let mut nodes = builder.nodes;
+                    if rules.angular {
+                        angular::connect_blocks(&mut nodes, self.source);
+                    }
                     let typescript = rules.svelte && svelte::typescript(self.source.as_bytes());
-                    return Ok(Root { nodes: builder.nodes, sfc: rules.sfc, typescript });
+                    return Ok(Root { nodes, sfc: rules.sfc, typescript });
                 }
                 Err(Stop::Error(diagnostic)) => return Err(diagnostic.within(self.source)),
                 Err(Stop::Html) => {

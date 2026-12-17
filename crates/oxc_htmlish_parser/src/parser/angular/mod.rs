@@ -24,6 +24,32 @@ fn block_kind(name: &str) -> AngularBlockKind {
         .unwrap_or(AngularBlockKind::Unknown)
 }
 
+/// Marks each block Angular's compiler connects to the primary block before it (`findConnectedBlocks`):
+/// past comments and whitespace-only text, while each next block is one the primary takes ([`AngularBlockKind::connects_to`]).
+/// One pass over every node's children.
+pub(super) fn connect_blocks(nodes: &mut [Node<'_>], source: &str) {
+    for parent in 0..nodes.len() {
+        let mut primary = None;
+        let mut next = nodes[parent].first_child;
+        while let Some(id) = next {
+            let node = &mut nodes[id.index()];
+            next = node.next;
+            match &mut node.kind {
+                NodeKind::Comment(_) => {}
+                NodeKind::Text(_) if node.span.slice(source).trim().is_empty() => {}
+                NodeKind::AngularBlock(block) => {
+                    if primary.is_some_and(|primary| block.kind.connects_to(primary)) {
+                        block.connected = true;
+                    } else {
+                        primary = Some(block.kind);
+                    }
+                }
+                _ => primary = None,
+            }
+        }
+    }
+}
+
 impl<'a> Builder<'a> {
     /// An Angular block starts at `at`: a block name's first word, by prefix (`@iffy` is a block named `iffy`).
     pub(super) fn at_block(&self, at: usize) -> bool {
@@ -129,6 +155,8 @@ impl<'a> Builder<'a> {
                 parameters,
                 open: span(start, open_end),
                 close: None,
+                // Once the siblings before it are read (`connect_blocks`)
+                connected: false,
             };
             self.push(
                 NodeKind::AngularBlock(ArenaBox::new_in(block, &self.allocator)),

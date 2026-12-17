@@ -38,12 +38,12 @@ Root sfc=false
     % as [295..299] "user"
     Text [302..303] "a" (-|-) content=[302..303] "a"
   Text [304..305] " " (sp|sp)
-  Block ElseIf name=[306..313] "else if" parameters=["[315..316] \"b\"", "[317..322] \"as  c\""] open=[305..325] "@else if (b;as  c) {" close=[326..327] "}"
+  Block ElseIf name=[306..313] "else if" parameters=["[315..316] \"b\"", "[317..322] \"as  c\""] open=[305..325] "@else if (b;as  c) {" close=[326..327] "}" connected
     % expression code="b"
     % as [321..322] "c"
     Text [325..326] "b" (-|-) content=[325..326] "b"
   Text [327..328] " " (sp|sp)
-  Block Else name=[329..333] "else" parameters=[] open=[328..335] "@else {" close=[336..337] "}"
+  Block Else name=[329..333] "else" parameters=[] open=[328..335] "@else {" close=[336..337] "}" connected
     Text [335..336] "c" (-|-) content=[335..336] "c"
   Text [337..338] "\n" (nl|nl)
   Block If name=[339..341] "if" parameters=["[343..344] \"a\"", "[346..352] \"as b c\""] open=[338..355] "@if (a; as b c) {" close=[356..357] "}"

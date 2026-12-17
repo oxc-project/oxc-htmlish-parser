@@ -551,6 +551,9 @@ pub struct AngularBlock<'a> {
     /// The `}`; `None` for a block without a body
     /// (`@case (a)` right before another case, `@default never;`).
     pub close: Option<Span>,
+    /// Angular's compiler reads it as one of the blocks of the primary block before it ([`AngularBlockKind::connects_to`]),
+    /// past comments and whitespace-only text (`findConnectedBlocks`): `@if (a) {} @else {}`'s `@else`.
+    pub connected: bool,
 }
 
 /// An Angular block's name, as its compiler reads it: the words of `else if` and `default never` are apart by
@@ -596,6 +599,19 @@ impl AngularBlockKind {
         Self::Boundary,
         Self::Content,
     ];
+
+    /// A block of this kind is one of those of a primary block of kind `primary`, which Angular's compiler connects to it:
+    /// `@else if` and `@else` to `@if`, `@empty` to `@for`, `@placeholder`, `@loading` and `@error` to `@defer`, `@error` to `@boundary`
+    /// (`isConnectedIfLoopBlock`, …).
+    pub fn connects_to(self, primary: Self) -> bool {
+        match primary {
+            Self::If => matches!(self, Self::ElseIf | Self::Else),
+            Self::For => self == Self::Empty,
+            Self::Defer => matches!(self, Self::Placeholder | Self::Loading | Self::Error),
+            Self::Boundary => self == Self::Error,
+            _ => false,
+        }
+    }
 
     /// The name with one space between its words; `None` for [`Unknown`](Self::Unknown).
     pub fn name(self) -> Option<&'static str> {
