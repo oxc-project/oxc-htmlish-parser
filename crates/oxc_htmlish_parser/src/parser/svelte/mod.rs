@@ -284,10 +284,55 @@ fn invalid<T>(at: usize) -> PResult<T> {
     error(DiagnosticKind::InvalidTag, span(at, at + 1))
 }
 
+/// What Svelte's compiler reads of the component apart from its fragment (its AST's `Root`):
+/// its language, its `module` script, its `options.preserveWhitespace`.
+pub(super) fn read_root(root: &Root<'_>, source: &str) -> SvelteRoot {
+    let (mut module_script, mut preserve_whitespace) = (None, false);
+    for (id, node) in root.children(NodeId::DOCUMENT) {
+        let NodeKind::Element(el) = &node.kind else { continue };
+        let attribute = |name: &str| el.attributes.iter().find(|a| a.name.slice(source) == name);
+        match el.key {
+            // `module`, or `context="module"`, any other value of which it reports (`read/script.js`)
+            "script" if el.kind == ElementKind::RootBlock && module_script.is_none() => {
+                if attribute("module").is_some()
+                    || attribute("context")
+                        .and_then(|a| a.value)
+                        .is_some_and(|value| value.span.slice(source) == "module")
+                {
+                    module_script = Some(id);
+                }
+            }
+            "svelte:options" => {
+                preserve_whitespace =
+                    attribute("preserveWhitespace").is_some_and(|a| is_true(a, source));
+            }
+            _ => {}
+        }
+    }
+    SvelteRoot { typescript: typescript(source.as_bytes()), module_script, preserve_whitespace }
+}
+
+/// A boolean option `true`: no value, or a value of one `{}` of the literal only (`get_boolean_value`), which reports any other.
+fn is_true(attribute: &Attribute<'_>, source: &str) -> bool {
+    let Some(value) = attribute.value else { return true };
+    let AttributeKind::Svelte(svelte) = &attribute.kind else { return false };
+    let [expression] = &svelte.expressions[..] else { return false };
+    (value.quote == Quote::Brace || expression.span == value.span)
+        && expression.code.slice(source) == "true"
+}
+
+/// Svelte's root-only meta tags (`root_only_meta_tags`): [`ElementKind::SvelteRootMeta`].
+pub(super) fn is_root_meta(name: &str) -> bool {
+    matches!(
+        name,
+        "svelte:head" | "svelte:options" | "svelte:window" | "svelte:document" | "svelte:body"
+    )
+}
+
 /// Svelte's `regex_lang_attribute`, which makes the component TypeScript:
 /// the first `<script` outside `<!-- -->` with whitespace after it and a `lang=` before its `>` (an attribute's name ending in `lang` too),
 /// or after whole attributes whose quoted values may hold a `>` (`generics="T extends A<B>" lang="ts"`), valued `ts` (quoted or not).
-pub(super) fn typescript(bytes: &[u8]) -> bool {
+fn typescript(bytes: &[u8]) -> bool {
     let find = |at: usize, what: &[u8]| memmem::find(&bytes[at..], what).map(|i| at + i);
     let mut at = 0;
     // The next script and comment, each found again only once passed

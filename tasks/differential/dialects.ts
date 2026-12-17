@@ -1004,7 +1004,7 @@ const SVELTE_TOKENS = [
   "<div a=1 b=\"x y\" c='z' d>", "<a href=/>", "<div\n  a\n>", "<pre>", "<pre>\n", "<textarea>{a} <b></textarea>", "<textarea>\nx</textarea>",
   "<svg>", "<math>", "<!-- c -->", "<!-- {a} -->", "<!doctype html>", "</ div>", "<!x>", "</!x>", "<![CDATA[x]]>", "<!doctypehtml>",
   "<svelte:element this={tag}>", "<svelte:element this=\"div\" a>", "<svelte:boundary>", "<template shadowrootmode=\"open\">", "<template>", "<svelte:component this={C} a>", "<svelte:self a>",
-  "<script>let a = '{';</script>", "<script lang=\"ts\">let a: T = 1;</script>", "<script generics=\"T extends A<B>\" lang=\"ts\">let a: T = 1;</script>", "<script module>a</script >", "<style>p { color: red; }</style>",
+  "<script>let a = '{';</script>", "<script lang=\"ts\">let a: T = 1;</script>", "<script generics=\"T extends A<B>\" lang=\"ts\">let a: T = 1;</script>", "<script module>a</script >", "<script context=\"module\">a</script>", "<svelte:head>", "<svelte:window />", "<svelte:body />", "<style>p { color: red; }</style>",
   "<style>p::after { content: \"</style>\"; }</style>", "<style lang=\"scss\">a { b: c; }</style>",
   // Tags, and what the lexer skips or tells apart
   "{a}", "{ a }", "{a.b}", "{a ? b : c}", "{\"}\"}", "{'{'}", "{`${a}}`}", "{(/}/.test(a))}", "{a / b}", "{a // }\n}", "{a /* } */}",
@@ -1134,6 +1134,8 @@ function svelteNode(source: string, n: any): unknown[] {
   if (lf) flags += "lf";
   if (["Component", "SvelteComponent", "SvelteSelf"].includes(n.type)) flags += "c";
   if (n.type === "Script" || n.type === "StyleSheet") flags += "r";
+  if (["SvelteHead", "SvelteOptions", "SvelteWindow", "SvelteDocument", "SvelteBody"].includes(n.type)) flags += "m";
+  if (n.type === "Script" && n.context === "module") flags += "M";
   return ["el", name, flags, n.attributes.map((a: any) => svelteAttribute(source, a)), children];
 }
 

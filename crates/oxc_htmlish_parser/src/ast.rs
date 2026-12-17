@@ -26,12 +26,31 @@ pub struct Root<'a> {
     /// Every node, in document order, but an Astro attribute's expression ([`AttributeKind::AstroExpression`]), before its element;
     /// the first is the document itself ([`NodeId::DOCUMENT`]).
     pub nodes: ArenaVec<'a, Node<'a>>,
-    /// Vue only: the root elements are SFC blocks.
+    /// Vue only: what its compiler reads of the file as a whole.
+    pub vue: VueRoot,
+    /// Svelte only: what its compiler reads of the component apart from its fragment (its AST's `Root`).
+    pub svelte: SvelteRoot,
+}
+
+/// [`Root::vue`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct VueRoot {
+    /// The root elements are SFC blocks.
     /// `false` when the file was read as plain HTML (a root `<html>` or `<!doctype html>`).
     pub sfc: bool,
-    /// Svelte only: a `<script lang="ts">` makes the component's code TypeScript, its template's too
+}
+
+/// [`Root::svelte`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SvelteRoot {
+    /// A `<script lang="ts">` makes the component's code TypeScript, its template's too
     /// (as its compiler finds one: a `lang="ts"` before a `<script`'s first `>`, outside comments).
     pub typescript: bool,
+    /// The root `<script module>` (`context="module"` too), its AST's `module`; another root `<script>` is its `instance`.
+    pub module_script: Option<NodeId>,
+    /// `<svelte:options preserveWhitespace />` (a `{true}` value too, not `{false}`), its AST's `options.preserveWhitespace`,
+    /// which keeps the whitespace at its fragments' edges.
+    pub preserve_whitespace: bool,
 }
 
 impl<'a> Root<'a> {
@@ -187,6 +206,10 @@ pub enum ElementKind {
     /// - Svelte (its AST's `Component`, `SvelteComponent` and `SvelteSelf`): by `regex_valid_component_name`,
     ///   a name starting in an uppercase letter or holding `.`, but none holding `:` or `-`; `<svelte:component>` and `<svelte:self>`
     Component,
+    /// A Svelte element only the root may hold (its `root_only_meta_tags`, by its name: it reports one elsewhere), rendering nothing where it is written:
+    /// `<svelte:head>` (its content renders in the document's head), `<svelte:options>` (its AST's `options`),
+    /// `<svelte:window>`, `<svelte:document>` and `<svelte:body>`.
+    SvelteRootMeta,
     /// An Astro custom element, a name holding `-` that is no [`Self::Component`]'s (`is_custom_element` in `@astrojs/compiler-rs`):
     /// rendered by `$$renderComponent` too, its attributes as props, but its children as an HTML element's.
     AstroCustomElement,

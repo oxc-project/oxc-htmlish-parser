@@ -1,0 +1,14 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root typescript=false preserve_whitespace=false
+  Element [1..15] "svelte:options" Html root_meta self_closing no_end_tag span_end=45
+    @[16..34] "preserveWhitespace" ={ [36..41] "false" {[36..41] "false"}
+  Text [45..46] "\n" (nl|nl)
+  Element [47..53] "script" Html raw root_block end_tag=[59..68] "</script>"
+    Text [54..59] "let b" (-|-) content=[54..59] "let b"
+  Text [68..69] "\n" (nl|nl)
+  Element [70..76] "script" Html raw root_block module end_tag=[113..122] "</script>"
+    @[77..84] "context" =" [86..92] "module"
+    Text [94..113] "export const a = 1;" (-|-) content=[94..113] "export const a = 1;"
+  Text [122..123] "\n" (nl|nl)
