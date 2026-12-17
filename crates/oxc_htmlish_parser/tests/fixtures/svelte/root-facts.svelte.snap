@@ -1,0 +1,28 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root typescript=true preserve_whitespace=true
+  Element [1..15] "svelte:options" Html root_meta self_closing no_end_tag span_end=37
+    @[16..34] "preserveWhitespace"
+  Text [37..38] "\n" (nl|nl)
+  Element [39..45] "script" Html raw root_block module end_tag=[72..81] "</script>"
+    @[46..52] "module"
+    Text [53..72] "export const a = 1;" (-|-) content=[53..72] "export const a = 1;"
+  Text [81..82] "\n" (nl|nl)
+  Element [83..89] "script" Html raw root_block end_tag=[105..114] "</script>"
+    @[90..94] "lang" =" [96..98] "ts"
+    Text [100..105] "let b" (-|-) content=[100..105] "let b"
+  Text [114..115] "\n" (nl|nl)
+  Element [116..127] "svelte:head" Html root_meta end_tag=[144..158] "</svelte:head>"
+    Element [129..134] "title" Html end_tag=[136..144] "</title>"
+      Text [135..136] "x" (-|-) content=[135..136] "x"
+  Text [158..159] "\n" (nl|nl)
+  Element [160..173] "svelte:window" Html root_meta self_closing no_end_tag span_end=176
+  Text [176..177] "\n" (nl|nl)
+  Element [178..189] "svelte:body" Html root_meta self_closing no_end_tag span_end=192
+  Text [192..193] "\n" (nl|nl)
+  Element [194..209] "svelte:document" Html root_meta self_closing no_end_tag span_end=212
+  Text [212..213] "\n" (nl|nl)
+  Element [214..228] "svelte:element" Html self_closing no_end_tag span_end=240
+    @[229..233] "this" =" [235..236] "p"
+  Text [240..241] "\n" (nl|nl)

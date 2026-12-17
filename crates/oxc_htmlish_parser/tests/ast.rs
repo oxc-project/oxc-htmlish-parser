@@ -40,9 +40,13 @@ fn ast_snapshots() {
                 let mut printer =
                     Printer { source: &source, root: &root, dialect, out: String::new(), depth: 0 };
                 printer.line(&if dialect == Dialect::Svelte {
-                    format!("Root typescript={}", root.typescript)
+                    let svelte = root.svelte;
+                    format!(
+                        "Root typescript={} preserve_whitespace={}",
+                        svelte.typescript, svelte.preserve_whitespace
+                    )
                 } else {
-                    format!("Root sfc={}", root.sfc)
+                    format!("Root sfc={}", root.vue.sfc)
                 });
                 printer.children(NodeId::DOCUMENT);
                 printer.out
@@ -119,6 +123,10 @@ impl Printer<'_, '_> {
                     ElementKind::AstroSlot => head.push_str(" slot"),
                     ElementKind::RootBlock => head.push_str(" root_block"),
                     ElementKind::AstroCustomElement => head.push_str(" custom_element"),
+                    ElementKind::SvelteRootMeta => head.push_str(" root_meta"),
+                }
+                if self.root.svelte.module_script == Some(id) {
+                    head.push_str(" module");
                 }
                 if el.self_closing {
                     head.push_str(" self_closing");

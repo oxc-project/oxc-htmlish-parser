@@ -23,7 +23,7 @@ use tags::Tag;
 mod angular;
 mod astro;
 mod element;
-mod js;
+pub mod js;
 mod markup;
 mod svelte;
 mod tags;
@@ -123,8 +123,15 @@ impl<'a> Parser<'a> {
                     if rules.angular {
                         angular::connect_blocks(&mut nodes, self.source);
                     }
-                    let typescript = rules.svelte && svelte::typescript(self.source.as_bytes());
-                    return Ok(Root { nodes, sfc: rules.sfc, typescript });
+                    let mut root = Root {
+                        nodes,
+                        vue: VueRoot { sfc: rules.sfc },
+                        svelte: SvelteRoot::default(),
+                    };
+                    if rules.svelte {
+                        root.svelte = svelte::read_root(&root, self.source);
+                    }
+                    return Ok(root);
                 }
                 Err(Stop::Error(diagnostic)) => return Err(diagnostic.within(self.source)),
                 Err(Stop::Html) => {

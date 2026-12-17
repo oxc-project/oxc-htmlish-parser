@@ -1,7 +1,7 @@
 ---
 source: crates/oxc_htmlish_parser/tests/ast.rs
 ---
-Root typescript=true
+Root typescript=true preserve_whitespace=false
   Element [1..7] "script" Html raw root_block end_tag=[71..81] "</script >"
     @[8..12] "lang" =" [14..16] "ts"
     @[18..26] "generics" =" [28..44] "T extends {a: 1}"
@@ -39,7 +39,7 @@ Root typescript=true
   Element [395..409] "svelte:element" Html self_closing no_end_tag span_end=423
     @[410..414] "this" =" [416..419] "div"
   Text [423..424] "\n" (nl|nl)
-  Element [425..436] "svelte:head" Html end_tag=[453..467] "</svelte:head>"
+  Element [425..436] "svelte:head" Html root_meta end_tag=[453..467] "</svelte:head>"
     Element [438..443] "title" Html end_tag=[445..453] "</title>"
       Text [444..445] "t" (-|-) content=[444..445] "t"
   Text [467..468] "\n" (nl|nl)

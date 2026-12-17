@@ -295,6 +295,8 @@ impl<'a> Builder<'a> {
             ElementKind::RootBlock
         } else if self.rules.svelte && svelte::renders_component(key) {
             ElementKind::Component
+        } else if self.rules.svelte && svelte::is_root_meta(key) {
+            ElementKind::SvelteRootMeta
         } else if self.rules.astro {
             self.astro_element_kind(key, &attributes)
         } else {

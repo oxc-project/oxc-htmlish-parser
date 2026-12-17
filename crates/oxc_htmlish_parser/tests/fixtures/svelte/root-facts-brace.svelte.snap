@@ -1,0 +1,7 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root typescript=false preserve_whitespace=true
+  Element [1..15] "svelte:options" Html root_meta self_closing no_end_tag span_end=44
+    @[16..34] "preserveWhitespace" ={ [36..40] "true" {[36..40] "true"}
+  Text [44..45] "\n" (nl|nl)

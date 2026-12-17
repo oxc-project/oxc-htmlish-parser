@@ -1,7 +1,7 @@
 ---
 source: crates/oxc_htmlish_parser/tests/ast.rs
 ---
-Root typescript=true
+Root typescript=true preserve_whitespace=false
   Element [1..7] "script" Html raw root_block end_tag=[45..54] "</script>"
     @[8..12] "lang" =" [14..16] "ts"
     @[18..27] "data-lang" =" [29..29] ""

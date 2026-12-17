@@ -36,7 +36,8 @@ use oxc_htmlish_parser::{
 };
 use serde_json::{Value, json};
 
-/// The dialect: Angular's `{{ }}` carries its reading, a Svelte element whether it is a component or a root block.
+/// The dialect: Angular's `{{ }}` carries its reading, a Svelte element whether it is a component, a root block (the `module` script),
+/// or a root-only meta element.
 static DIALECT: std::sync::OnceLock<Dialect> = std::sync::OnceLock::new();
 
 fn main() {
@@ -331,12 +332,16 @@ fn element(source: &str, root: &Root<'_>, id: NodeId, el: &Element<'_>) -> Value
     if el.leading_lf {
         flags.push_str("lf");
     }
-    // Svelte's compiler's node type (`Component`)
+    // Svelte's compiler's node type (`Component`, `Script` and its `context`, `SvelteHead`, …)
     if DIALECT.get() == Some(&Dialect::Svelte) {
         match el.kind {
             ElementKind::Component => flags.push('c'),
             ElementKind::RootBlock => flags.push('r'),
+            ElementKind::SvelteRootMeta => flags.push('m'),
             _ => {}
+        }
+        if root.svelte.module_script == Some(id) {
+            flags.push('M');
         }
     }
     let attrs: Vec<Value> = el

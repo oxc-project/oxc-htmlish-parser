@@ -1,7 +1,7 @@
 ---
 source: crates/oxc_htmlish_parser/tests/ast.rs
 ---
-Root typescript=false
+Root typescript=false preserve_whitespace=false
   DocType value=[10..14] "html"
   Text [15..16] "\n" (nl|nl)
   Comment content=[20..23] " c "

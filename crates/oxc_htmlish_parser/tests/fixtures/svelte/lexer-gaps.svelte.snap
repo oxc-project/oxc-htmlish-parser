@@ -1,7 +1,7 @@
 ---
 source: crates/oxc_htmlish_parser/tests/ast.rs
 ---
-Root typescript=false
+Root typescript=false preserve_whitespace=false
   Element [1..2] "p" Html end_tag=[41..45] "</p>"
     SvelteTag Expression code=[4..35] "(() => { if (a) {} /x}/.test(s)"
     Text [37..41] ")()}" (-|-) content=[37..41] ")()}"
