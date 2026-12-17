@@ -10,6 +10,7 @@ mod control_flow;
 mod expression;
 mod microsyntax;
 
+use expression::is_blank;
 pub(super) use expression::{character_reference, expression};
 
 /// A block's kind from its name as written ([`AngularBlockKind`]).
@@ -25,7 +26,8 @@ fn block_kind(name: &str) -> AngularBlockKind {
 }
 
 /// Marks each block Angular's compiler connects to the primary block before it (`findConnectedBlocks`):
-/// past comments and whitespace-only text, while each next block is one the primary takes ([`AngularBlockKind::connects_to`]).
+/// past what its HTML parser reads as a comment (a conditional one too) or as whitespace-only text (CDATA too), and a doctype, which it drops,
+/// while each next block is one the primary takes ([`connects_to`]).
 /// One pass over every node's children.
 pub(super) fn connect_blocks(nodes: &mut [Node<'_>], source: &str) {
     for parent in 0..nodes.len() {
@@ -35,18 +37,43 @@ pub(super) fn connect_blocks(nodes: &mut [Node<'_>], source: &str) {
             let node = &mut nodes[id.index()];
             next = node.next;
             match &mut node.kind {
-                NodeKind::Comment(_) => {}
-                NodeKind::Text(_) if node.span.slice(source).trim().is_empty() => {}
                 NodeKind::AngularBlock(block) => {
-                    if primary.is_some_and(|primary| block.kind.connects_to(primary)) {
+                    if primary.is_some_and(|primary| connects_to(block.kind, primary)) {
                         block.connected = true;
                     } else {
                         primary = Some(block.kind);
                     }
                 }
+                // What it skips matters only past a primary
+                _ if primary.is_none() => {}
+                NodeKind::Comment(_)
+                | NodeKind::ConditionalComment(_)
+                | NodeKind::ConditionalStart(_)
+                | NodeKind::ConditionalEnd
+                | NodeKind::DocType(_) => {}
+                NodeKind::Text(text)
+                    if text.is_whitespace_only() || is_blank(text.content.slice(source)) => {}
+                NodeKind::Cdata
+                    if node.span.slice(source).strip_circumfix("<![CDATA[", "]]>").is_some_and(
+                        |content| js::skip_ws(content.as_bytes(), 0) == content.len(),
+                    ) => {}
                 _ => primary = None,
             }
         }
+    }
+}
+
+/// A block of kind `kind` is one of those of a primary block of kind `primary` (`isConnectedIfLoopBlock`, …).
+fn connects_to(kind: AngularBlockKind, primary: AngularBlockKind) -> bool {
+    use AngularBlockKind::{
+        Boundary, Defer, Else, ElseIf, Empty, Error, For, If, Loading, Placeholder,
+    };
+    match primary {
+        If => matches!(kind, ElseIf | Else),
+        For => kind == Empty,
+        Defer => matches!(kind, Placeholder | Loading | Error),
+        Boundary => kind == Error,
+        _ => false,
     }
 }
 

@@ -119,7 +119,14 @@ fn node(source: &str, root: &Root<'_>, id: NodeId) -> Value {
             let parameters: Vec<&str> = b.parameters.iter().map(|p| p.span.slice(source)).collect();
             // As Angular names it (`AngularBlock::kind`), or as written
             let name = b.kind.name().unwrap_or_else(|| b.name.slice(source));
-            json!(["b", name, parameters, children(source, root, id), block_reading(source, b)])
+            json!([
+                "b",
+                name,
+                parameters,
+                children(source, root, id),
+                block_reading(source, b),
+                b.connected
+            ])
         }
         NodeKind::AngularLetDeclaration(n) => json!([
             "l",
