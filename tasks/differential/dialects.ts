@@ -2,8 +2,8 @@
 // and the shapes DIVERGENCES.md documents, shared by `run.ts` and `probe.ts`.
 // Astro's is its compiler's `parse` (`@astrojs/compiler-rs`), whose errors fail the component.
 // Svelte's is its compiler's `parse` (modern AST), whose errors fail the component.
-// Angular's oracle is its compiler's `HtmlParser`, and its `parseTemplate` for the readings of `@for` and `@if`
-// and of a microsyntax, whose errors fail the template; a block it reports reads as `UNKNOWN`, which matches any of ours.
+// Angular's oracle is its compiler's `HtmlParser`, and its `parseTemplate` for the readings of `@for` and `@if`,
+// of a microsyntax and of the blocks it connects to a primary one, whose errors fail the template; a block it reports reads as `UNKNOWN`, which matches any of ours.
 import { parse as parseAstro } from "@astrojs/compiler-rs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
@@ -108,7 +108,7 @@ const ANGULAR_TOKENS = [
   "<div>", "<span>", "<p>", "<ul>", "<li>", "<my-cmp>", "<my-cmp />", "<div />", "<br>", "<pre>", "<pre>\n",
   "<div [a]=\"b\" (c)=\"d()\" *ngIf=\"e\" #f>", "<!-- c -->",
   "{{ a }}", "{{ '}}' }}", "{{ a // b }}", "a@b.com",
-  "@if (a) {", "@else if (b) {", "@else {", "@for (i of xs; track i) {", "@empty {",
+  "@if (a) {", "@else if (b) {", "@else {", "@for (i of xs; track i) {", "@empty {", "&nbsp;", "&#32;", "<![CDATA[ ]]>", "<!--[if IE]><!-->", "@boundary {", "@error {",
   "@switch (a) {", "@case (1)", "@case (2) {", "@default {", "@defer (on idle) {", "@placeholder {",
   "@defer (on viewport({rootMargin: '10px'}); prefetch when a && b) {", "@defer (hydrate on hover, timer(500ms);on interaction(t),) {",
   "@defer (when x | async; prefetch on viewport(t), idle) {", "@defer (on idle, viewport({rootMargin: '1px'}); hydrate on timer(1.5s)) {",
@@ -218,7 +218,7 @@ function angularCompilerSig(source: string): Sig {
   // Its template compiler reports a microsyntax error as the template's
   let bindingError: string | null = null;
   // Compiled only for a template with a block to compare
-  let readings: Map<number, unknown> | undefined;
+  let compiled: ReturnType<typeof blockReadings> | undefined;
   const slice = (span: any) => sliceOf(source, span);
   // Under `ngNonBindable` (`nonBindable`) as its template compiler reads it (`NonBindableVisitor`):
   // a block's markers, `@let` and `{{ }}` are text, an attribute is a plain one
@@ -290,8 +290,18 @@ function angularCompilerSig(source: string): Sig {
       case "Block": {
         // Its template compiler drops a `@for` or `@if` whose parameters it reports: no reading to compare
         const read = ["for", "if", "else if", "switch", "case", "defer"].includes(n.name);
-        const reading = read ? ((readings ??= blockReadings(source)).get(n.startSourceSpan.start.offset) ?? UNKNOWN) : NO_READING;
-        return ["b", n.name, n.parameters.map((p: any) => p.expression.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, "")), nodes(n.children), reading];
+        const at = n.startSourceSpan.start.offset;
+        const connectable = CONNECTED_NAMES.has(n.name);
+        if (read || connectable) compiled ??= blockReadings(source);
+        const reading = read ? (compiled!.readings.get(at) ?? UNKNOWN) : NO_READING;
+        // Connected (`AngularBlock::connected`): one of a primary's blocks in its tree;
+        // past an error it reports, a block it drops (a stray `@else`, one in an unknown block) tells nothing
+        let connected: unknown = false;
+        if (connectable) {
+          if (compiled!.connected.has(at)) connected = true;
+          else if (compiled!.errors.some((error) => error <= at)) connected = UNKNOWN;
+        }
+        return ["b", n.name, n.parameters.map((p: any) => p.expression.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, "")), nodes(n.children), reading, connected];
       }
       // Our value is trimmed (`AngularLetDeclaration::value`).
       case "LetDeclaration": {
@@ -322,15 +332,22 @@ export function withUnknownAsOurs(ours: unknown, oracle: unknown): unknown {
   return oracle.map((value, i) => withUnknownAsOurs(ours[i], value));
 }
 
-/** The `@for` and `@if` readings of Angular's template compiler (`parseTemplate`), by the block's start: `tasks/sig`'s `reading`. */
+/** The names of the blocks Angular connects to a primary one (`isConnectedIfLoopBlock`, …). */
+const CONNECTED_NAMES = new Set(["else if", "else", "empty", "placeholder", "loading", "error"]);
+/** The nodes of Angular's template compiler that are a primary block's connected ones (an `IfBlock`'s branches past the first aside). */
+const CONNECTED_NODES = new Set(["ForLoopBlockEmpty", "DeferredBlockPlaceholder", "DeferredBlockLoading", "DeferredBlockError", "BoundaryErrorBlock"]);
+
+/** The `@for` and `@if` readings of Angular's template compiler (`parseTemplate`), by the block's start: `tasks/sig`'s `reading`;
+ * the starts of the blocks it connects to a primary one, and of the errors it reports. */
 // A block whose start holds an error it reports reads as `UNKNOWN`
-function blockReadings(source: string): Map<number, unknown> {
+function blockReadings(source: string): { readings: Map<number, unknown>; connected: Set<number>; errors: number[] } {
   const readings = new Map<number, unknown>();
+  const connected = new Set<number>();
   let parsed: any;
   try {
     parsed = compileTemplate(source);
   } catch {
-    return readings;
+    return { readings, connected, errors: [0] };
   }
   const errors: number[] = (parsed.errors ?? []).map((e: any) => e.span.start.offset);
   const set = (n: any, reading: unknown[]) => {
@@ -341,6 +358,8 @@ function blockReadings(source: string): Map<number, unknown> {
   const slice = (span: any) => sliceOf(source, span);
   const walk = (nodes: any[]) => {
     for (const n of nodes) {
+      if (CONNECTED_NODES.has(n.constructor.name)) connected.add(n.startSourceSpan.start.offset);
+      if (n.constructor.name === "IfBlock") for (const branch of n.branches.slice(1)) connected.add(branch.startSourceSpan.start.offset);
       // An expression's reading, from the source the compiler parsed (`null` for none)
       const read = (e: any) => (e === null || e === undefined ? null : typeof e.source === "string" ? expressionReading(e.source.trim()) : UNKNOWN);
       if (n.constructor.name === "ForLoopBlock") {
@@ -368,12 +387,12 @@ function blockReadings(source: string): Map<number, unknown> {
       }
       for (const value of Object.values(n)) {
         if (Array.isArray(value)) walk(value.filter((x) => x?.sourceSpan !== undefined));
-        else if (value?.constructor?.name?.endsWith("Block")) walk([value]);
+        else if (value?.constructor?.name?.endsWith("Block") || CONNECTED_NODES.has(value?.constructor?.name)) walk([value]);
       }
     }
   };
   walk(parsed.nodes);
-  return readings;
+  return { readings, connected, errors };
 }
 
 /** The reading of a `viewport` trigger's options, `null` for none.

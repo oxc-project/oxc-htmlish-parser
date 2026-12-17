@@ -551,6 +551,11 @@ pub struct AngularBlock<'a> {
     /// The `}`; `None` for a block without a body
     /// (`@case (a)` right before another case, `@default never;`).
     pub close: Option<Span>,
+    /// Angular's compiler reads it as one of the blocks of the primary block before it (`findConnectedBlocks`),
+    /// past comments and what it reads as whitespace (`&nbsp;` too): `@if (a) {} @else {}`'s `@else`.
+    /// No validity check: a second `@else` is connected (the compiler reports it),
+    /// and so are blocks in one the compiler drops (a stray `@else`, `@switch`'s child that is no case).
+    pub connected: bool,
 }
 
 /// An Angular block's name, as its compiler reads it: the words of `else if` and `default never` are apart by

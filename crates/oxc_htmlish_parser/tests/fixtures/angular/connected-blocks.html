@@ -1,0 +1,19 @@
+@if (a) {a} @else if (b) {b}
+<!-- c -->
+@else {c}
+@for (x of xs; track x) {x} @empty {none}
+@defer {d} @placeholder {p} @loading {l} @error {e}
+@boundary {b} @error {e}
+<p></p>
+@else {stray}
+@if (a) {a} <p></p> @else {after markup}
+@switch (a) { @case (1) {1} @default {d} }
+@if (a) {a} &nbsp;&#x20; @else {entities}
+@if (a) {a} &amp; @else {text}
+@if (a) {a} <!--[if IE]><!--> <![CDATA[ ]]> @else {conditional comment, cdata}
+@if (a) {a} @empty {wrong primary}
+@boundary {b} @placeholder {wrong primary}
+@if (a) {a} @iffy {f} @else {after an unknown block}
+@if (a) {a} @if (b) {b} @else {the second if's}
+@defer {d} @error {e} @error {e2}
+@if (a) {a} {{ x }} @else {after an interpolation}

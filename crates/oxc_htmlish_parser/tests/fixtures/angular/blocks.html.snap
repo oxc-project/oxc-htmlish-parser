@@ -15,7 +15,7 @@ Root sfc=false
         Interpolation expression=[71..82] " item.name " code="item.name"
       Text [89..92] "\n  " (nl|nl)
     Text [93..94] " " (sp|sp)
-    Block Empty name=[95..100] "empty" parameters=[] open=[94..102] "@empty {" close=[123..124] "}"
+    Block Empty name=[95..100] "empty" parameters=[] open=[94..102] "@empty {" close=[123..124] "}" connected
       Text [102..107] "\n    " (nl|nl)
       Element [108..110] "li" Html end_tag=[115..120] "</li>"
         Text [111..115] "none" (-|-) content=[111..115] "none"
@@ -29,14 +29,14 @@ Root sfc=false
       Interpolation expression=[152..158] " '}}' " code="'}}'"
     Text [164..165] "\n" (nl|nl)
   Text [166..167] " " (sp|sp)
-  Block ElseIf name=[168..177] "else   if" parameters=["[179..180] \"b\""] open=[167..183] "@else   if (b) {" close=[201..202] "}"
+  Block ElseIf name=[168..177] "else   if" parameters=["[179..180] \"b\""] open=[167..183] "@else   if (b) {" close=[201..202] "}" connected
     % expression code="b"
     Text [183..186] "\n  " (nl|nl)
     Element [187..191] "span" Html end_tag=[193..200] "</span>"
       Text [192..193] "b" (-|-) content=[192..193] "b"
     Text [200..201] "\n" (nl|nl)
   Text [202..203] " " (sp|sp)
-  Block Else name=[204..208] "else" parameters=[] open=[203..210] "@else {" close=[215..216] "}"
+  Block Else name=[204..208] "else" parameters=[] open=[203..210] "@else {" close=[215..216] "}" connected
     Text [210..215] "\n  c\n" (nl|nl) content=[213..214] "c"
   Text [216..217] "\n" (nl|nl)
   Block Switch name=[218..224] "switch" parameters=["[226..230] \"mode\""] open=[217..233] "@switch (mode) {" close=[296..297] "}"
@@ -68,7 +68,7 @@ Root sfc=false
     Element [369..372] "x-y" Html self_closing no_end_tag span_end=375
     Text [375..376] "\n" (nl|nl)
   Text [377..378] " " (sp|sp)
-  Block Placeholder name=[379..390] "placeholder" parameters=["[392..405] \"minimum 500ms\""] open=[378..408] "@placeholder (minimum 500ms) {" close=[428..429] "}"
+  Block Placeholder name=[379..390] "placeholder" parameters=["[392..405] \"minimum 500ms\""] open=[378..408] "@placeholder (minimum 500ms) {" close=[428..429] "}" connected
     Text [408..411] "\n  " (nl|nl)
     Element [412..413] "p" Html end_tag=[423..427] "</p>"
       Text [414..423] "(loading)" (-|-) content=[414..423] "(loading)"
@@ -80,7 +80,7 @@ Root sfc=false
       Element [445..456] "nz-progress" Html self_closing no_end_tag span_end=467
         @[457..460] "[x]" =" [462..463] "y" Property target="x" code="y"
     Text [468..469] " " (sp|sp)
-    Block Else name=[470..474] "else" parameters=[] open=[469..476] "@else {" close=[485..486] "}"
+    Block Else name=[470..474] "else" parameters=[] open=[469..476] "@else {" close=[485..486] "}" connected
       Element [477..483] "app-c1" Html self_closing no_end_tag span_end=485
   Text [492..493] "\n" (nl|nl)
   Element [494..495] "p" Html end_tag=[511..515] "</p>"
@@ -94,7 +94,7 @@ Root sfc=false
     % expression code="a"
     Text [549..550] "x" (-|-) content=[549..550] "x"
   Text [551..552] " " (sp|sp)
-  Block ElseIf name=[553..561] "else\u{a0}if" parameters=["[563..564] \"b\""] open=[552..567] "@else\u{a0}if (b) {" close=[568..569] "}"
+  Block ElseIf name=[553..561] "else\u{a0}if" parameters=["[563..564] \"b\""] open=[552..567] "@else\u{a0}if (b) {" close=[568..569] "}" connected
     % expression code="b"
     Text [567..568] "y" (-|-) content=[567..568] "y"
   Text [569..570] "\n" (nl|nl)

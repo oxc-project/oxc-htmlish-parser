@@ -207,8 +207,9 @@ impl Printer<'_, '_> {
             NodeKind::AngularBlock(b) => {
                 let parameters: Vec<_> = b.parameters.iter().map(|p| q(p.span)).collect();
                 let close = b.close.map_or("no_body".to_string(), |c| format!("close={}", q(c)));
+                let connected = if b.connected { " connected" } else { "" };
                 format!(
-                    "Block {:?} name={} parameters={parameters:?} open={} {close}",
+                    "Block {:?} name={} parameters={parameters:?} open={} {close}{connected}",
                     b.kind,
                     q(b.name),
                     q(b.open)

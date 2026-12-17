@@ -1,0 +1,147 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root sfc=false
+  Block If name=[1..3] "if" parameters=["[5..6] \"a\""] open=[0..9] "@if (a) {" close=[10..11] "}"
+    % expression code="a"
+    Text [9..10] "a" (-|-) content=[9..10] "a"
+  Text [11..12] " " (sp|sp)
+  Block ElseIf name=[13..20] "else if" parameters=["[22..23] \"b\""] open=[12..26] "@else if (b) {" close=[27..28] "}" connected
+    % expression code="b"
+    Text [26..27] "b" (-|-) content=[26..27] "b"
+  Text [28..29] "\n" (nl|nl)
+  Comment content=[33..36] " c "
+  Text [39..40] "\n" (nl|nl)
+  Block Else name=[41..45] "else" parameters=[] open=[40..47] "@else {" close=[48..49] "}" connected
+    Text [47..48] "c" (-|-) content=[47..48] "c"
+  Text [49..50] "\n" (nl|nl)
+  Block For name=[51..54] "for" parameters=["[56..63] \"x of xs\"", "[65..72] \"track x\""] open=[50..75] "@for (x of xs; track x) {" close=[76..77] "}"
+    % for item=[56..57] "x" of=[61..63] "xs"
+    % expression code="xs"
+    % track [71..72] "x"
+    % expression code="x"
+    Text [75..76] "x" (-|-) content=[75..76] "x"
+  Text [77..78] " " (sp|sp)
+  Block Empty name=[79..84] "empty" parameters=[] open=[78..86] "@empty {" close=[90..91] "}" connected
+    Text [86..90] "none" (-|-) content=[86..90] "none"
+  Text [91..92] "\n" (nl|nl)
+  Block Defer name=[93..98] "defer" parameters=[] open=[92..100] "@defer {" close=[101..102] "}"
+    Text [100..101] "d" (-|-) content=[100..101] "d"
+  Text [102..103] " " (sp|sp)
+  Block Placeholder name=[104..115] "placeholder" parameters=[] open=[103..117] "@placeholder {" close=[118..119] "}" connected
+    Text [117..118] "p" (-|-) content=[117..118] "p"
+  Text [119..120] " " (sp|sp)
+  Block Loading name=[121..128] "loading" parameters=[] open=[120..130] "@loading {" close=[131..132] "}" connected
+    Text [130..131] "l" (-|-) content=[130..131] "l"
+  Text [132..133] " " (sp|sp)
+  Block Error name=[134..139] "error" parameters=[] open=[133..141] "@error {" close=[142..143] "}" connected
+    Text [141..142] "e" (-|-) content=[141..142] "e"
+  Text [143..144] "\n" (nl|nl)
+  Block Boundary name=[145..153] "boundary" parameters=[] open=[144..155] "@boundary {" close=[156..157] "}"
+    Text [155..156] "b" (-|-) content=[155..156] "b"
+  Text [157..158] " " (sp|sp)
+  Block Error name=[159..164] "error" parameters=[] open=[158..166] "@error {" close=[167..168] "}" connected
+    Text [166..167] "e" (-|-) content=[166..167] "e"
+  Text [168..169] "\n" (nl|nl)
+  Element [170..171] "p" Html end_tag=[172..176] "</p>"
+  Text [176..177] "\n" (nl|nl)
+  Block Else name=[178..182] "else" parameters=[] open=[177..184] "@else {" close=[189..190] "}"
+    Text [184..189] "stray" (-|-) content=[184..189] "stray"
+  Text [190..191] "\n" (nl|nl)
+  Block If name=[192..194] "if" parameters=["[196..197] \"a\""] open=[191..200] "@if (a) {" close=[201..202] "}"
+    % expression code="a"
+    Text [200..201] "a" (-|-) content=[200..201] "a"
+  Text [202..203] " " (sp|sp)
+  Element [204..205] "p" Html end_tag=[206..210] "</p>"
+  Text [210..211] " " (sp|sp)
+  Block Else name=[212..216] "else" parameters=[] open=[211..218] "@else {" close=[230..231] "}"
+    Text [218..230] "after markup" (-|-) content=[218..230] "after markup"
+  Text [231..232] "\n" (nl|nl)
+  Block Switch name=[233..239] "switch" parameters=["[241..242] \"a\""] open=[232..245] "@switch (a) {" close=[273..274] "}"
+    % expression code="a"
+    Text [245..246] " " (sp|sp)
+    Block Case name=[247..251] "case" parameters=["[253..254] \"1\""] open=[246..257] "@case (1) {" close=[258..259] "}"
+      % expression code="1"
+      Text [257..258] "1" (-|-) content=[257..258] "1"
+    Text [259..260] " " (sp|sp)
+    Block Default name=[261..268] "default" parameters=[] open=[260..270] "@default {" close=[271..272] "}"
+      Text [270..271] "d" (-|-) content=[270..271] "d"
+    Text [272..273] " " (sp|sp)
+  Text [274..275] "\n" (nl|nl)
+  Block If name=[276..278] "if" parameters=["[280..281] \"a\""] open=[275..284] "@if (a) {" close=[285..286] "}"
+    % expression code="a"
+    Text [284..285] "a" (-|-) content=[284..285] "a"
+  Text [286..300] " &nbsp;&#x20; " (sp|sp) content=[287..299] "&nbsp;&#x20;"
+  Block Else name=[301..305] "else" parameters=[] open=[300..307] "@else {" close=[315..316] "}" connected
+    Text [307..315] "entities" (-|-) content=[307..315] "entities"
+  Text [316..317] "\n" (nl|nl)
+  Block If name=[318..320] "if" parameters=["[322..323] \"a\""] open=[317..326] "@if (a) {" close=[327..328] "}"
+    % expression code="a"
+    Text [326..327] "a" (-|-) content=[326..327] "a"
+  Text [328..335] " &amp; " (sp|sp) content=[329..334] "&amp;"
+  Block Else name=[336..340] "else" parameters=[] open=[335..342] "@else {" close=[346..347] "}"
+    Text [342..346] "text" (-|-) content=[342..346] "text"
+  Text [347..348] "\n" (nl|nl)
+  Block If name=[349..351] "if" parameters=["[353..354] \"a\""] open=[348..357] "@if (a) {" close=[358..359] "}"
+    % expression code="a"
+    Text [357..358] "a" (-|-) content=[357..358] "a"
+  Text [359..360] " " (sp|sp)
+  ConditionalStart condition=[367..370] " IE"
+  Text [377..378] " " (sp|sp)
+  Cdata [378..391] "<![CDATA[ ]]>"
+  Text [391..392] " " (sp|sp)
+  Block Else name=[393..397] "else" parameters=[] open=[392..399] "@else {" close=[425..426] "}" connected
+    Text [399..425] "conditional comment, cdata" (-|-) content=[399..425] "conditional comment, cdata"
+  Text [426..427] "\n" (nl|nl)
+  Block If name=[428..430] "if" parameters=["[432..433] \"a\""] open=[427..436] "@if (a) {" close=[437..438] "}"
+    % expression code="a"
+    Text [436..437] "a" (-|-) content=[436..437] "a"
+  Text [438..439] " " (sp|sp)
+  Block Empty name=[440..445] "empty" parameters=[] open=[439..447] "@empty {" close=[460..461] "}"
+    Text [447..460] "wrong primary" (-|-) content=[447..460] "wrong primary"
+  Text [461..462] "\n" (nl|nl)
+  Block Boundary name=[463..471] "boundary" parameters=[] open=[462..473] "@boundary {" close=[474..475] "}"
+    Text [473..474] "b" (-|-) content=[473..474] "b"
+  Text [475..476] " " (sp|sp)
+  Block Placeholder name=[477..488] "placeholder" parameters=[] open=[476..490] "@placeholder {" close=[503..504] "}"
+    Text [490..503] "wrong primary" (-|-) content=[490..503] "wrong primary"
+  Text [504..505] "\n" (nl|nl)
+  Block If name=[506..508] "if" parameters=["[510..511] \"a\""] open=[505..514] "@if (a) {" close=[515..516] "}"
+    % expression code="a"
+    Text [514..515] "a" (-|-) content=[514..515] "a"
+  Text [516..517] " " (sp|sp)
+  Block Unknown name=[518..522] "iffy" parameters=[] open=[517..524] "@iffy {" close=[525..526] "}"
+    Text [524..525] "f" (-|-) content=[524..525] "f"
+  Text [526..527] " " (sp|sp)
+  Block Else name=[528..532] "else" parameters=[] open=[527..534] "@else {" close=[556..557] "}"
+    Text [534..556] "after an unknown block" (-|-) content=[534..556] "after an unknown block"
+  Text [557..558] "\n" (nl|nl)
+  Block If name=[559..561] "if" parameters=["[563..564] \"a\""] open=[558..567] "@if (a) {" close=[568..569] "}"
+    % expression code="a"
+    Text [567..568] "a" (-|-) content=[567..568] "a"
+  Text [569..570] " " (sp|sp)
+  Block If name=[571..573] "if" parameters=["[575..576] \"b\""] open=[570..579] "@if (b) {" close=[580..581] "}"
+    % expression code="b"
+    Text [579..580] "b" (-|-) content=[579..580] "b"
+  Text [581..582] " " (sp|sp)
+  Block Else name=[583..587] "else" parameters=[] open=[582..589] "@else {" close=[604..605] "}" connected
+    Text [589..604] "the second if's" (-|-) content=[589..604] "the second if's"
+  Text [605..606] "\n" (nl|nl)
+  Block Defer name=[607..612] "defer" parameters=[] open=[606..614] "@defer {" close=[615..616] "}"
+    Text [614..615] "d" (-|-) content=[614..615] "d"
+  Text [616..617] " " (sp|sp)
+  Block Error name=[618..623] "error" parameters=[] open=[617..625] "@error {" close=[626..627] "}" connected
+    Text [625..626] "e" (-|-) content=[625..626] "e"
+  Text [627..628] " " (sp|sp)
+  Block Error name=[629..634] "error" parameters=[] open=[628..636] "@error {" close=[638..639] "}" connected
+    Text [636..638] "e2" (-|-) content=[636..638] "e2"
+  Text [639..640] "\n" (nl|nl)
+  Block If name=[641..643] "if" parameters=["[645..646] \"a\""] open=[640..649] "@if (a) {" close=[650..651] "}"
+    % expression code="a"
+    Text [649..650] "a" (-|-) content=[649..650] "a"
+  Text [651..652] " " (sp|sp)
+  Interpolation expression=[654..657] " x " code="x"
+  Text [659..660] " " (sp|sp)
+  Block Else name=[661..665] "else" parameters=[] open=[660..667] "@else {" close=[689..690] "}"
+    Text [667..689] "after an interpolation" (-|-) content=[667..689] "after an interpolation"
+  Text [690..691] "\n" (nl|nl)

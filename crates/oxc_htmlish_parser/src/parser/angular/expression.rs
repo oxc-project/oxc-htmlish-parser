@@ -8,6 +8,7 @@ use oxc_allocator::{Allocator, ArenaBox, ArenaVec};
 use super::string_step;
 use crate::{
     ast::{AngularAction, AngularCode, AngularExpression, AngularNestedPipe, AngularPipe},
+    parser::js,
     span::{Span, span},
 };
 
@@ -677,6 +678,18 @@ fn unit(bytes: &[u8], at: usize, decoded: bool) -> Option<(u8, usize)> {
 #[cold]
 #[inline(never)]
 pub fn character_reference(bytes: &[u8]) -> Option<(u8, usize)> {
+    let (char, len) = reference(bytes)?;
+    let unit = match char {
+        Some(c) if c.is_ascii() => u8::try_from(c).ok()?,
+        Some('\u{a0}') => b' ',
+        _ => 0x80,
+    };
+    Some((unit, len))
+}
+
+/// The character reference `bytes` starts with, as [`character_reference`] reads it:
+/// its character (`None` for a name this reader knows none of, or no character's number) and its length.
+fn reference(bytes: &[u8]) -> Option<(Option<char>, usize)> {
     let len = bytes[1..].iter().take_while(|&&b| b.is_ascii_alphanumeric() || b == b'#').count();
     if len == 0 || bytes.get(1 + len) != Some(&b';') {
         return None;
@@ -688,53 +701,84 @@ pub fn character_reference(bytes: &[u8]) -> Option<(u8, usize)> {
             Some(hex) => (hex, 16),
             None => (number, 10),
         };
-        match u32::from_str_radix(digits, radix).ok()? {
-            code @ 0..=0x7F => u8::try_from(code).ok()?,
-            0xA0 => b' ',
-            _ => 0x80,
-        }
+        char::from_u32(u32::from_str_radix(digits, radix).ok()?)
     } else {
-        named_reference(name).unwrap_or(0x80)
+        named_reference(name)
     };
     Some((char, len + 2))
 }
 
-/// The ASCII character of a named reference, or a space for NBSP.
-fn named_reference(name: &str) -> Option<u8> {
+/// Text Angular's compiler reads as whitespace only, its value trimmed (JS's `trim`) once it decodes its character references:
+/// JS whitespace, and the references to it (`&nbsp;`, `&#32;`, `&Tab;`).
+/// `&ngsp;` is none, as under `preserveWhitespaces: true`; its default makes it a space, which no template tells.
+pub fn is_blank(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    loop {
+        at = js::skip_ws(bytes, at);
+        if at == bytes.len() {
+            return true;
+        }
+        let Some((Some(char), len)) =
+            bytes[at..].starts_with(b"&").then(|| reference(&bytes[at..])).flatten()
+        else {
+            return false;
+        };
+        let mut buffer = [0; 4];
+        let encoded = char.encode_utf8(&mut buffer);
+        if js::ws_len(encoded.as_bytes(), 0) != encoded.len() {
+            return false;
+        }
+        at += len;
+    }
+}
+
+/// The character of a named reference: an ASCII one, or whitespace (Angular's `NAMED_ENTITIES`, but its others).
+fn named_reference(name: &str) -> Option<char> {
     Some(match name {
-        "Tab" => b'\t',
-        "NewLine" => b'\n',
-        "nbsp" | "NonBreakingSpace" => b' ',
-        "excl" => b'!',
-        "quot" | "QUOT" => b'"',
-        "num" => b'#',
-        "dollar" => b'$',
-        "percnt" => b'%',
-        "amp" | "AMP" => b'&',
-        "apos" => b'\'',
-        "lpar" => b'(',
-        "rpar" => b')',
-        "ast" | "midast" => b'*',
-        "plus" => b'+',
-        "comma" => b',',
-        "period" => b'.',
-        "sol" => b'/',
-        "colon" => b':',
-        "semi" => b';',
-        "lt" | "LT" => b'<',
-        "equals" => b'=',
-        "gt" | "GT" => b'>',
-        "quest" => b'?',
-        "commat" => b'@',
-        "lsqb" | "lbrack" => b'[',
-        "bsol" => b'\\',
-        "rsqb" | "rbrack" => b']',
-        "Hat" => b'^',
-        "lowbar" | "UnderBar" => b'_',
-        "grave" | "DiacriticalGrave" => b'`',
-        "lcub" | "lbrace" => b'{',
-        "verbar" | "vert" | "VerticalLine" => b'|',
-        "rcub" | "rbrace" => b'}',
+        "Tab" => '\t',
+        "NewLine" => '\n',
+        "nbsp" | "NonBreakingSpace" => '\u{a0}',
+        "ensp" => '\u{2002}',
+        "emsp" => '\u{2003}',
+        "emsp13" => '\u{2004}',
+        "emsp14" => '\u{2005}',
+        "numsp" => '\u{2007}',
+        "puncsp" => '\u{2008}',
+        "thinsp" | "ThinSpace" => '\u{2009}',
+        "hairsp" | "VeryThinSpace" => '\u{200a}',
+        // `ThickSpace` is U+205F U+200A: the first of its two, both whitespace
+        "MediumSpace" | "ThickSpace" => '\u{205f}',
+        "excl" => '!',
+        "quot" | "QUOT" => '"',
+        "num" => '#',
+        "dollar" => '$',
+        "percnt" => '%',
+        "amp" | "AMP" => '&',
+        "apos" => '\'',
+        "lpar" => '(',
+        "rpar" => ')',
+        "ast" | "midast" => '*',
+        "plus" => '+',
+        "comma" => ',',
+        "period" => '.',
+        "sol" => '/',
+        "colon" => ':',
+        "semi" => ';',
+        "lt" | "LT" => '<',
+        "equals" => '=',
+        "gt" | "GT" => '>',
+        "quest" => '?',
+        "commat" => '@',
+        "lsqb" | "lbrack" => '[',
+        "bsol" => '\\',
+        "rsqb" | "rbrack" => ']',
+        "Hat" => '^',
+        "lowbar" | "UnderBar" => '_',
+        "grave" | "DiacriticalGrave" => '`',
+        "lcub" | "lbrace" => '{',
+        "verbar" | "vert" | "VerticalLine" => '|',
+        "rcub" | "rbrace" => '}',
         _ => return None,
     })
 }
