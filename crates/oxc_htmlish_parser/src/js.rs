@@ -1,5 +1,7 @@
-//! What a host's syntax reads of JS's tokens, for a consumer that would otherwise read them from the source:
-//! the names a JS identifier or JSX can be, a string's value, a lone comment's text.
+//! What a host's syntax reads of JS's tokens.
+//!
+//! For a consumer that would otherwise read them from the source:
+//! the names a JS identifier can be, an Astro name written as JSX, a string's value, a lone comment's text.
 //!
 //! Pure functions over text, as the AST holds the code as spans; the lexer that ends an expression is the parser's own.
 
@@ -66,17 +68,22 @@ pub fn is_reserved_word(name: &str) -> bool {
     )
 }
 
-/// An element's name JSX reads: `a`, `a-b`, `a:b`, `a.b.c` (of identifiers), a fragment's (empty).
-pub fn is_jsx_element_name(name: &str) -> bool {
+/// An Astro element's name that reads as the same name written as JSX (in Astro's `jsx`, its markup is JS's).
+///
+/// `a`, `a-b`, `a:b`, `a.b.c` (of identifiers), a fragment's (empty).
+/// Astro's choice, as its compiler reads names otherwise than JSX does:
+/// a subset of JSX's names, ASCII only and a member expression's parts without `-` (JSX reads `<a-b.c>` and `<é>` too).
+pub fn is_astro_jsx_element_name(name: &str) -> bool {
     if name.contains('.') {
         name.split('.').all(|part| is_ascii_name(part, false))
     } else {
-        name.is_empty() || is_jsx_attribute_name(name)
+        name.is_empty() || is_astro_jsx_attribute_name(name)
     }
 }
 
-/// An attribute's name JSX reads: `a`, `a-b`, `a:b`.
-pub fn is_jsx_attribute_name(name: &str) -> bool {
+/// An Astro attribute's name that reads as the same name written as JSX: `a`, `a-b`, `a:b`;
+/// as [`is_astro_jsx_element_name`], a subset of JSX's, ASCII only.
+pub fn is_astro_jsx_attribute_name(name: &str) -> bool {
     let ok = |part: &str| is_ascii_name(part, true);
     match name.split_once(':') {
         Some((namespace, name)) => ok(namespace) && ok(name),
@@ -141,9 +148,11 @@ mod tests {
         );
         assert!(is_reserved_word("await") && !is_reserved_word("of"));
         assert!(
-            is_jsx_element_name("a.b.c") && is_jsx_element_name("a:b") && is_jsx_element_name("")
+            is_astro_jsx_element_name("a.b.c")
+                && is_astro_jsx_element_name("a:b")
+                && is_astro_jsx_element_name("")
         );
-        assert!(!is_jsx_element_name("a.b-c") && !is_jsx_attribute_name("a:b:c"));
+        assert!(!is_astro_jsx_element_name("a.b-c") && !is_astro_jsx_attribute_name("a:b:c"));
     }
 
     #[test]
