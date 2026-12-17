@@ -23,7 +23,7 @@ use tags::Tag;
 mod angular;
 mod astro;
 mod element;
-mod js;
+pub mod js;
 mod markup;
 mod svelte;
 mod tags;

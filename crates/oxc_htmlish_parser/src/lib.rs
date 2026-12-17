@@ -18,6 +18,7 @@
 
 pub mod ast;
 mod diagnostic;
+pub mod js;
 mod parser;
 mod span;
 

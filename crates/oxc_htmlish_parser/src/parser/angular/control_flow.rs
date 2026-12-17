@@ -9,6 +9,7 @@ use crate::{
         AngularBlockKind, AngularBlockParameter, AngularBlockParameterKind, AngularDeferTrigger,
         AngularExpression, AngularLetVariable,
     },
+    js::is_ascii_identifier,
     parser::{is_identifier_part, is_js_space, skip_js_space, trim_js},
     span::{Span, span},
 };
@@ -44,7 +45,7 @@ pub fn parameter<'a>(
         },
         (AngularBlockKind::If | AngularBlockKind::ElseIf, 1..) => after_keyword(s, "as")
             .map(|from| trim_js(s, (from, s.len())))
-            .filter(|&(start, end)| is_identifier(&s[start..end]))
+            .filter(|&(start, end)| is_ascii_identifier(&s[start..end]))
             .map(|alias| AngularBlockParameterKind::As { alias: at(alias) }),
         (AngularBlockKind::Defer, _) => defer(allocator, source, s, at, &read),
         _ => None,
@@ -240,16 +241,11 @@ fn let_variables<'a>(
         let name = trim_js(s, (part_start, part_start + name.len()));
         let value_start = part_start + part.len() - value.len();
         let value = trim_js(s, (value_start, value_start + value.len()));
-        if !is_identifier(&s[name.0..name.1]) || value.0 == value.1 {
+        if !is_ascii_identifier(&s[name.0..name.1]) || value.0 == value.1 {
             return None;
         }
         variables.push(AngularLetVariable { name: at(name), value: at(value) });
         part_start += part.len() + 1;
     }
     Some(variables)
-}
-
-/// `/^[$A-Z_][0-9A-Z_$]*$/i`.
-fn is_identifier(s: &str) -> bool {
-    s.bytes().next().is_some_and(|b| !b.is_ascii_digit()) && s.bytes().all(is_identifier_part)
 }
