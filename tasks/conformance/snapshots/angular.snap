@@ -1,0 +1,9 @@
+Prettier 3.10.1 (deda65fd47c285b974e2a4397f26a33cfc1746b8)
+angular: 81 files
+  bothError: 1
+  lenient: 1
+  quirk: fallthrough case: 1
+  same: 78
+
+quirk: fallthrough case: control-flow/multiple-switch-cases.html
+lenient: self-closing/self-closing.component.html

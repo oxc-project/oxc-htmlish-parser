@@ -5,15 +5,11 @@
 // Angular's oracle is its compiler's `HtmlParser`, and its `parseTemplate` for the readings of `@for` and `@if`,
 // of a microsyntax and of the blocks it connects to a primary one, whose errors fail the template; a block it reports reads as `UNKNOWN`, which matches any of ours.
 import { parse as parseAstro } from "@astrojs/compiler-rs";
-import { spawnSync } from "node:child_process";
-import path from "node:path";
 import { HtmlParser, Lexer, ParseLocation, ParseSourceFile, ParseSourceSpan, Parser as ExpressionParser, parseTemplate } from "@angular/compiler";
 import { parse as parseVue } from "@vue/compiler-dom";
 import { parseHtml } from "angular-html-parser";
 import { parse as parseSvelte } from "svelte/compiler";
-
-const ROOT = path.resolve(import.meta.dirname, "../..");
-const BIN = path.join(ROOT, "target/debug/sig-batch");
+import { buildSignature, signature } from "./harness.ts";
 
 export type Sig = unknown[] | string;
 
@@ -1369,14 +1365,9 @@ export const DIALECTS: Record<string, DialectSpec> = {
   },
 };
 
-
-
 export function ours(dialect: string, inputs: string[]): Sig[] {
-  const build = spawnSync("cargo", ["build", "-q", "-p", "sig"], { cwd: ROOT, encoding: "utf8" });
-  if (build.status !== 0) throw new Error(build.stderr);
-  const r = spawnSync(BIN, [dialect], { input: JSON.stringify(inputs), encoding: "utf8", maxBuffer: 1 << 28 });
-  if (r.status !== 0) throw new Error(`sig-batch failed (a panic?):\n${r.stderr}`);
-  return JSON.parse(r.stdout);
+  buildSignature();
+  return signature(dialect, inputs);
 }
 
 /** The first shape of `table` that `source` has. */

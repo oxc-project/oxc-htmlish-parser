@@ -1,0 +1,9 @@
+Prettier 3.10.1 (deda65fd47c285b974e2a4397f26a33cfc1746b8)
+html: 156 files
+  bothError: 3
+  lenient: 1
+  quirk: namespace prefix: 1
+  same: 151
+
+lenient: cursor/cursor-3.html
+quirk: namespace prefix: tags/tags.html
