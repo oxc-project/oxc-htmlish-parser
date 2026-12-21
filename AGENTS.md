@@ -97,6 +97,7 @@ For an Angular minor, list the commits on its parsing paths (`ml_parser`, `expre
 (`git log --cherry-pick --right-only v<old>...v<new>` in `angular/angular`): each shape it now reports or reads apart is read as above.
 
 1. Bump `tasks/differential/package.json` (exact versions, excluded from Renovate) and the table above.
+   Prettier's pin also moves the conformance corpus: update its version and commit in `tasks/conformance/run.ts` together and run `just conformance`.
 2. Run `just differential` for every dialect, over several seeds, and `just differential-files` on local repos, with `NO_QUIRKS=1` too:
    a shape matches a whole file, so a new mismatch in a file it matches is exempted.
 3. A quirk that no longer fires is an entry to re-decide: delete it when the oracle now reads as we do.
@@ -154,10 +155,18 @@ Step 1 holds a printer to a norm's tree only where the input has no parse error.
 | `cargo insta review` | accept snapshot changes after an intentional AST change |
 | `just differential <html\|vue\|angular\|astro\|svelte> [count] [seed]` | structural fuzz against the oracles (`angular-html-parser`, `@vue/compiler-dom`, `@angular/compiler`, `@astrojs/compiler-rs`, `svelte/compiler`) |
 | `just differential-files <html\|vue\|angular\|astro\|svelte> <file>...` | the same comparison on real files |
+| `just fuzz-panic <html\|vue\|angular\|astro\|svelte> [count] [seed]` | arbitrary UTF-8 inputs: no panic and no broken AST invariant (`tests/check`) |
+| `just conformance [html\|vue\|angular]` | regenerate the corpus snapshots from Prettier's fixtures at its pin; review the diff |
+| `just bench` | Criterion benchmarks for each dialect and an implicit-closing workload; CI measures them with Seabed |
 | `just compare <html\|vue\|angular\|astro\|svelte> <rev> <file>...` | this tree against `<rev>` on real files: what now fails, parses, or reads differently |
 
-First run: `npm i` in `tasks/differential`.
-CI (`.github/workflows`) runs check, test, clippy and doc, and `differential.yml` the fuzz for every dialect over seeds 0 to 2.
+First run: `npm ci --ignore-scripts` in `tasks/differential`.
+CI (`.github/workflows`) runs format, check (including WebAssembly), test, clippy, doc, security, benchmarks and the corpus snapshots,
+and `differential.yml` the fuzz for every dialect over seeds 0 to 2, and the panic fuzz for every dialect at seed 0.
+`security.yml` runs `oxc-project/security-action` on workflow changes, and its dependency policy when `Cargo.lock` changes.
+The conformance corpus is Prettier's HTML, Vue and Angular fixtures at its pin, fetched into the ignored `tasks/conformance/repos/`
+(`just conformance-clone` fetches it, `just conformance-clean` removes it).
+A snapshot counts oracle matches, errors, documented quirks and pending features per file; `--check` fails on any change to it.
 
 - `tests/fixtures/<dialect>/*` parse as that dialect (`html`, `xhtml`, `vue`, `angular`, `astro`); one compact tree per fixture.
 - Add a fixture when a change touches structure or facts.
