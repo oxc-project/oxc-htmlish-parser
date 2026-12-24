@@ -9,6 +9,8 @@ fn bench_parser(c: &mut Criterion) {
         ("html", Dialect::Html, include_str!("../benchmark/fixtures/document.html")),
         ("vue", Dialect::Vue, include_str!("../benchmark/fixtures/component.vue")),
         ("angular", Dialect::Angular, include_str!("../benchmark/fixtures/angular.html")),
+        ("astro", Dialect::Astro, include_str!("../benchmark/fixtures/component.astro")),
+        ("svelte", Dialect::Svelte, include_str!("../benchmark/fixtures/component.svelte")),
     ];
     for (name, dialect, source) in fixtures {
         group.throughput(Throughput::Bytes(source.len() as u64));

@@ -1,0 +1,31 @@
+---
+import Layout from "../layouts/Layout.astro";
+import Card, { type Props as CardProps } from "../components/Card.astro";
+
+interface Props { title: string; tags?: string[] }
+
+const { title, tags = [] } = Astro.props;
+const posts = (await Astro.glob<CardProps>("./posts/*.md")).filter((post) => !post.draft);
+---
+<Layout title={title} {...Astro.props}>
+  <h1 class:list={["title", { active: posts.length > 0 }]}>{title} — 世界 🎉</h1>
+  {/* Newest first */}
+  {posts.length === 0 ? <p>No posts</p> : (
+    <ul>
+      {posts.map((post) => (
+        <li data-id={post.id}>
+          <Card<CardProps> {...post} href={`/posts/${post.slug}`} client:visible />
+          {post.tags?.map((tag) => <><a href={"/tags/" + tag}>#{tag}</a>{" "}</>)}
+        </li>
+      ))}
+    </ul>
+  )}
+  <Fragment slot="footer" set:html={"<b>a < b</b>"} />
+  <pre is:raw>{keep.as.written}</pre>
+</Layout>
+<style define:vars={{ gap: "1rem" }}>
+  ul { display: grid; gap: var(--gap); }
+</style>
+<script>
+  document.querySelector("h1")?.classList.add("ready");
+</script>
