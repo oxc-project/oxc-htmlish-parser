@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.22](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.21...oxc-htmlish-parser-v0.0.22) - 2026-12-25
+
+### Other
+
+- port parser workflows ([#8](https://github.com/oxc-project/oxc-htmlish-parser/pull/8))
+
 ## [0.0.21](https://github.com/oxc-project/oxc-htmlish-parser/compare/oxc-htmlish-parser-v0.0.20...oxc-htmlish-parser-v0.0.21) - 2026-12-17
 
 ### Added
