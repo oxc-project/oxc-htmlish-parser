@@ -24,8 +24,9 @@ mod check;
 fn ast_snapshots() {
     glob!("fixtures/*/*.{html,vue,astro,svelte}", |path| {
         let source = fs::read_to_string(path).unwrap();
-        let dialect = match path.parent().unwrap().file_name().unwrap().to_str().unwrap() {
-            "html" => Dialect::Html,
+        let dir = path.parent().unwrap().file_name().unwrap().to_str().unwrap();
+        let dialect = match dir {
+            "html" | "html-raw-text" => Dialect::Html,
             "xhtml" => Dialect::Xhtml,
             "vue" => Dialect::Vue,
             "angular" => Dialect::Angular,
@@ -34,7 +35,11 @@ fn ast_snapshots() {
             dir => panic!("no dialect for fixtures/{dir}"),
         };
         let allocator = Allocator::default();
-        let out = match Parser::new(&allocator, &source, dialect).parse() {
+        let mut parser = Parser::new(&allocator, &source, dialect);
+        if dir == "html-raw-text" {
+            parser = parser.with_html_raw_text();
+        }
+        let out = match parser.parse() {
             Ok(root) => {
                 check::check(&root, NodeId::DOCUMENT).unwrap();
                 let mut printer =
