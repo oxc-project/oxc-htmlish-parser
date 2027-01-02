@@ -356,6 +356,11 @@ impl<'a> Builder<'a> {
         match content {
             Content::Normal => Ok(()),
             Content::Escapable if self.rules.svelte => self.svelte_textarea(tag_span),
+            Content::Raw if self.rules.html_raw_text && lowercase == "plaintext" => {
+                self.push_text(self.pos, self.bytes.len());
+                self.pos = self.bytes.len();
+                Ok(())
+            }
             Content::Raw if self.rules.svelte => {
                 self.svelte_raw_text(tag_span, name_str, svelte_root_raw)
             }

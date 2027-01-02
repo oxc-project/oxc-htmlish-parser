@@ -703,8 +703,10 @@ Browsers read their content as raw text (`noscript` only with scripting on).
 None of them holds markup in valid HTML (obsolete, or nothing allowed) but `noscript`, whose markup is what a printer formats.
 What browsers read as their text renders nothing, or (`xmp`, `plaintext`) prints as written.
 Svelte and Astro read markup too.
+HTML callers looking for scripts can opt into the browser's reading with `with_html_raw_text()`.
+In `<xmp><script>foo</xmp><script>debugger;</script>`, the first `<script>` is text and only the second starts a script.
 `decided by: 2 (intent: Angular's tag table)`
-`fixture: html/raw-text.html`
+`fixture: html/raw-text.html`, `fixture: html-raw-text/elements.html`
 
 ### CDATA in HTML content
 

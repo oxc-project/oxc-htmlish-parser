@@ -1,0 +1,27 @@
+---
+source: crates/oxc_htmlish_parser/tests/ast.rs
+---
+Root sfc=false
+  Element [1..4] "xmp" Html raw end_tag=[16..22] "</xmp>"
+    Text [5..16] "<script>foo" (-|-) content=[5..16] "<script>foo"
+  Element [23..29] "script" Html raw end_tag=[39..48] "</script>"
+    Text [30..39] "debugger;" (-|-) content=[30..39] "debugger;"
+  Text [48..49] "\n" (nl|nl)
+  Element [50..56] "IFRAME" Html key="iframe" raw end_tag=[90..99] "</iframe>" end_name=[92..98] "iframe"
+    @[57..60] "src" =" [62..63] "x"
+    Text [65..90] "<//><script>text</script>" (-|-) content=[65..90] "<//><script>text</script>"
+  Text [99..100] "\n" (nl|nl)
+  Element [101..108] "noembed" Html raw end_tag=[112..122] "</noembed>"
+    Text [109..112] "<b>" (-|-) content=[109..112] "<b>"
+  Element [123..131] "noframes" Html raw end_tag=[135..146] "</noframes>"
+    Text [132..135] "<p>" (-|-) content=[132..135] "<p>"
+  Text [146..147] "\n" (nl|nl)
+  Element [148..156] "noscript" Html raw end_tag=[178..190] "</NOSCRIPT >" end_name=[180..188] "NOSCRIPT"
+    Text [157..178] "<script>text</script>" (-|-) content=[157..178] "<script>text</script>"
+  Text [190..191] "\n" (nl|nl)
+  Element [192..195] "svg" Svg end_tag=[217..223] "</svg>"
+    Element [197..203] "iframe" Svg end_tag=[208..217] "</iframe>"
+      Element [205..206] "g" Svg self_closing no_end_tag span_end=208
+  Text [223..224] "\n" (nl|nl)
+  Element [225..234] "plaintext" Html raw no_end_tag span_end=269
+    Text [235..269] "</plaintext><script>text</script>\n" (-|nl) content=[235..268] "</plaintext><script>text</script>"

@@ -247,7 +247,8 @@ pub enum Content {
     /// Markup.
     #[default]
     Normal,
-    /// No markup until the end tag: `script`, `style`, a Vue SFC block, an Astro element with `is:raw`.
+    /// No markup until the end tag (or EOF for `plaintext`), as in `script`, `style`,
+    /// a Vue SFC block or an Astro element with `is:raw`.
     Raw,
     /// No markup until the end tag, but `{{ }}` still splits (Vue, Angular): `textarea`, `title`.
     Escapable,

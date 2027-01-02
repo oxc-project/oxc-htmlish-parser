@@ -63,6 +63,7 @@ pub struct Parser<'a> {
     allocator: &'a Allocator,
     source: &'a str,
     dialect: Dialect,
+    html_raw_text: bool,
     options: ParserOptions,
 }
 
@@ -78,12 +79,21 @@ pub struct ParserOptions {
 
 impl<'a> Parser<'a> {
     pub fn new(allocator: &'a Allocator, source: &'a str, dialect: Dialect) -> Self {
-        Self { allocator, source, dialect, options: ParserOptions::default() }
+        Self { allocator, source, dialect, html_raw_text: false, options: ParserOptions::default() }
     }
 
     #[must_use]
     pub fn with_options(mut self, options: ParserOptions) -> Self {
         self.options = options;
+        self
+    }
+
+    /// In [HTML](Dialect::Html), read raw text as a browser with scripting enabled does.
+    /// `iframe`, `xmp`, `noembed`, `noframes` and `noscript` hold text up to their end tag,
+    /// and `plaintext` up to the end of the file. By default they hold markup for formatting.
+    #[must_use]
+    pub fn with_html_raw_text(mut self) -> Self {
+        self.html_raw_text = true;
         self
     }
 
@@ -97,7 +107,7 @@ impl<'a> Parser<'a> {
             return Err(Diagnostic::new(DiagnosticKind::SourceTooLong, Span::empty(0)));
         }
         let mut rules = match self.dialect {
-            Dialect::Html => Rules::HTML,
+            Dialect::Html => Rules { html_raw_text: self.html_raw_text, ..Rules::HTML },
             Dialect::Xhtml => Rules::XHTML,
             Dialect::Vue => Rules::VUE,
             Dialect::Angular => Rules::ANGULAR,
@@ -153,6 +163,8 @@ struct Rules {
     /// `angular-html-parser`'s reading of tags rather than Vue's:
     /// case-insensitive tag table limited to the HTML namespace, implicit closing.
     html: bool,
+    /// The HTML tokenizer's raw text elements (DIVERGENCES.md#raw-text-elements-that-hold-markup).
+    html_raw_text: bool,
     /// With `html`: WHATWG's optional end tags, which close through the ancestors whose end tag may go too
     /// (browsers build the page from the source);
     /// otherwise Angular's table, against the direct parent only (Angular's compiler builds it).
@@ -202,6 +214,7 @@ struct Rules {
 impl Rules {
     const HTML: Self = Self {
         html: true,
+        html_raw_text: false,
         whatwg: true,
         vue: false,
         sfc: false,
@@ -222,6 +235,7 @@ impl Rules {
 
     const VUE: Self = Self {
         html: false,
+        html_raw_text: false,
         whatwg: false,
         vue: true,
         sfc: true,
@@ -728,6 +742,14 @@ impl<'a> Builder<'a> {
         if self.rules.html {
             let table = tags::html(lowercase, self.rules.whatwg);
             if html {
+                if self.rules.html_raw_text
+                    && matches!(
+                        lowercase,
+                        "iframe" | "xmp" | "noembed" | "noframes" | "noscript" | "plaintext"
+                    )
+                {
+                    return Tag { content: Content::Raw, ..table };
+                }
                 return table;
             }
             // `angular-html-parser` reads raw text by name in every namespace, and nothing else of the table.
